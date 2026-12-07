@@ -342,7 +342,7 @@ code {
 }
 .try-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .try-head h2 { margin: 0; font-size: 1.15rem; }
-.try-box textarea, .tool textarea {
+.try-box textarea, .tool textarea, .scanner textarea {
     width: 100%;
     margin-top: 0.75rem;
     padding: 0.75rem;
@@ -354,7 +354,7 @@ code {
     background: #fff;
     color: var(--ink);
 }
-.try-box textarea:focus, .tool textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.try-box textarea:focus, .tool textarea:focus, .scanner textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 .mode {
     font: inherit; font-weight: 600; font-size: 0.85rem;
     padding: 0.3rem 0.8rem; border-radius: 999px; cursor: pointer;
@@ -384,6 +384,61 @@ code {
 @media (max-width: 760px) { .tool-grid { grid-template-columns: 1fr; } .tool textarea { min-height: 9rem; height: 10rem; } }
 
 button.btn { cursor: pointer; font: inherit; }
+button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Kannada document scanner (/scan/) */
+.scanner {
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--soft);
+}
+.scan-drop {
+    padding: 1.25rem;
+    border: 2px dashed #b9c4cf;
+    border-radius: 10px;
+    background: #fff;
+    text-align: center;
+    transition: border-color 0.15s, background 0.15s;
+}
+.scan-drop.drag { border-color: var(--brand); background: #eef5fc; }
+.scan-drop-title { font-weight: 600; margin: 0; }
+.scan-drop .hint { margin: 0.25rem 0 0; }
+.scan-add { justify-content: center; margin-top: 0.75rem; }
+.scan-add .btn { cursor: pointer; }
+.scan-pages {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+}
+.scan-drop.has-pages .scan-pages { margin-top: 1rem; }
+.scan-page { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--soft); text-align: left; }
+.scan-thumb { aspect-ratio: 3 / 4; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; }
+.scan-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.15s; }
+.scan-page-bar { display: flex; align-items: center; gap: 0.15rem; padding: 0.2rem 0.3rem; font-size: 0.8rem; }
+.scan-page-bar span { margin-right: auto; color: var(--muted); white-space: nowrap; }
+.scan-page-bar button {
+    font: inherit; font-size: 0.95rem; line-height: 1; padding: 0.25rem 0.35rem; cursor: pointer;
+    border: 0; border-radius: 4px; background: transparent; color: var(--ink);
+}
+.scan-page-bar button:hover { background: var(--line); }
+.scan-cam { margin-top: 1rem; text-align: center; }
+.scan-cam video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
+.scan-cam .tool-actions { justify-content: center; }
+.scan-run { margin-top: 1rem; align-items: center; }
+.scan-run .btn:not(.btn-small) { font-size: 1rem; }
+.scan-progress { width: 100%; height: 0.6rem; margin-top: 0.75rem; accent-color: var(--brand); }
+.scanner [hidden] { display: none !important; }
+.scanner .tool-pane { margin-top: 0.5rem; }
+.scanner textarea { min-height: 16rem; font-size: 1.2rem; }
+.scanner select { font: inherit; padding: 0.2rem 0.4rem; border: 1px solid #c9d1d9; border-radius: 6px; background: #fff; }
+.scanner.is-busy .scan-page-bar button { visibility: hidden; }
+/* Phones: native camera capture; desktops: live camera preview. */
+@media (pointer: fine) { .scan-phone-cam { display: none; } }
+@media (pointer: coarse) { [data-action="camera"] { display: none; } }
 
 /* Footer lists every guide */
 @media (min-width: 900px) { .site-footer ul { columns: 3; } .footer-inner > div { max-width: 18rem; } }
