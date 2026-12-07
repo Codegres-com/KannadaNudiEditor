@@ -38,6 +38,7 @@ FOOTER = [
     ("/nudi-to-unicode/", "Nudi to Unicode (Word files)"),
     ("/nudi-6-to-nudi-4-converter/", "Nudi 6 to Nudi 4 Converter"),
     ("/kannada-speech-to-text/", "Speech to Text"),
+    ("/scan/", "Kannada Scanner (OCR)"),
     ("/kannada-nudi-app-for-pc/", "Kannada Nudi for PC"),
     ("/kannada-typing-software-for-windows-11/", "Kannada Typing on Windows 11"),
     ("/download/", "Download"),

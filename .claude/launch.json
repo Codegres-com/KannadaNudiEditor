@@ -24,6 +24,15 @@
         "KannadaNudiWeb/wwwroot"
       ],
       "port": 5188
+    },
+    {
+      "name": "nudiweb-static-node",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "const h=require('http'),f=require('fs'),p=require('path');const R=p.resolve('KannadaNudiWeb/wwwroot');const T={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.wasm':'application/wasm','.gz':'application/gzip','.woff2':'font/woff2','.ttf':'font/ttf','.webmanifest':'application/manifest+json','.xml':'application/xml','.onnx':'application/octet-stream'};h.createServer((q,s)=>{let u=decodeURIComponent(q.url.split('?')[0]);let fp=p.join(R,u);if(!fp.startsWith(R)){s.writeHead(403);return s.end();}try{if(f.statSync(fp).isDirectory())fp=p.join(fp,'index.html');f.statSync(fp);}catch{fp=p.join(R,'index.html');}s.writeHead(200,{'Content-Type':T[p.extname(fp)]||'application/octet-stream'});f.createReadStream(fp).pipe(s);}).listen(5189);"
+      ],
+      "port": 5189
     }
   ]
 }

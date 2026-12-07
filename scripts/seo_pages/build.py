@@ -25,13 +25,15 @@ sys.path.insert(0, str(HERE))
 
 import common  # noqa: E402
 import pages_charts  # noqa: E402
+import pages_scan  # noqa: E402
 import pages_software  # noqa: E402
 import pages_tools  # noqa: E402
 import pages_typing  # noqa: E402
 
 WWW = HERE.parent.parent / "KannadaNudiWeb" / "wwwroot"
 
-GENERATED = pages_typing.PAGES + pages_charts.PAGES + pages_software.PAGES + pages_tools.PAGES
+GENERATED = (pages_typing.PAGES + pages_charts.PAGES + pages_software.PAGES + pages_tools.PAGES
+             + pages_scan.PAGES)
 
 # Hand-written pages: (slug, sitemap priority). Their nav and footer are refreshed.
 HAND_WRITTEN = [
@@ -45,6 +47,7 @@ PRIORITY = {
     "nudi-ascii-to-unicode": "0.9",
     "kannada-nudi-typing-keyboard-chart": "0.9",
     "how-to-type-in-nudi-kannada": "0.9",
+    "scan": "0.9",
 }
 
 NODE_CHECK = r"""
