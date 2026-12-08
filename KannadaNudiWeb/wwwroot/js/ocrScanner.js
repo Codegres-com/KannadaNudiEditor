@@ -2,6 +2,8 @@
  * Kannada document scanner for /scan/: <section class="scanner">.
  * Photos / scans / camera frames -> Unicode Kannada text with Tesseract OCR (LSTM, kan + eng models).
  * Library: /lib/tesseract/ (tesseract.js 7 + core 7), models: /models/tesseract/*.traineddata.gz.
+ * Handwriting mode: /js/kannadaHandwriting.js (akshara classifier + line/word segmentation),
+ * model: /models/kannada-handwriting/ — both loaded only when that mode is first used.
  * Everything runs in the browser; images are never uploaded.
  */
 (function () {
@@ -11,6 +13,9 @@
     const MODELS = '/models/tesseract';
     const MAX_SIDE = 3500;   // longest side sent to OCR (px)
     const MIN_WIDTH = 1400;  // narrower pages are upscaled to roughly this width
+    const HW_SCRIPT = '/js/kannadaHandwriting.js';
+    const HW_MODEL = '/models/kannada-handwriting/';
+    const HW_MAX_SIDE = 2600;  // handwriting: strokes are thick, a smaller image is enough and faster
 
     // Kannada combining marks (vowel signs, anusvara, visarga, halant, nukta…).
     const KN_MARKS = 'ಁ-ಃ಼ಾ-ೄೆ-ೈೊ-್ೕೖೢೣ';
@@ -23,6 +28,7 @@
         const cameraInput = $('[data-camera-input]');
         const pagesEl = $('[data-pages]');
         const langSel = $('[data-lang]');
+        const typeSel = $('[data-type]');
         const enhance = $('[data-enhance]');
         const joinLines = $('[data-join]');
         const columns = $('[data-columns]');
@@ -48,6 +54,9 @@
         let cancelled = false;
         let stream = null;
         let progressBase = 0, progressSpan = 1;
+        let hwModel = null;
+        let abort = null;
+        const handwritten = () => typeSel && typeSel.value === 'handwritten';
 
         function say(msg) { status.textContent = msg; }
 
@@ -270,14 +279,15 @@
         }
 
         /** Rotate, rescale and (optionally) clean up a page; returns a canvas for Tesseract. */
-        async function prepare(page) {
+        async function prepare(page, maxSide) {
+            maxSide = maxSide || MAX_SIDE;
             // PDF pages: render at 300 dpi (capped by MAX_SIDE), the resolution Tesseract is tuned for.
             const bmp = page.pdf ? await renderPdfPage(page.pdf, page.pageNo, 0, 300) : await loadBitmap(page.blob);
             const w0 = bmp.width, h0 = bmp.height;
             const swap = page.rotation % 180 !== 0;
             const outW = swap ? h0 : w0;
-            let scale = Math.min(1, MAX_SIDE / Math.max(w0, h0));
-            if (outW < MIN_WIDTH) scale = Math.min(MIN_WIDTH / outW, 2.5, MAX_SIDE / Math.max(w0, h0));
+            let scale = Math.min(1, maxSide / Math.max(w0, h0));
+            if (outW < MIN_WIDTH) scale = Math.min(MIN_WIDTH / outW, 2.5, maxSide / Math.max(w0, h0));
             const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
             const c = document.createElement('canvas');
             c.width = swap ? h : w;
@@ -431,8 +441,69 @@
             return t;
         }
 
+        // ---------------------------------------------------------- handwriting
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = src;
+                s.onload = resolve;
+                s.onerror = () => reject(new Error('Could not load ' + src));
+                document.head.appendChild(s);
+            });
+        }
+
+        async function getHandwritingModel() {
+            if (hwModel) return hwModel;
+            if (!window.KHW) await loadScript(HW_SCRIPT);
+            hwModel = await window.KHW.loadModel(HW_MODEL);
+            return hwModel;
+        }
+
+        async function runHandwriting() {
+            cancelled = false;
+            abort = new AbortController();
+            setBusy(true);
+            setProgress(0);
+            const started = performance.now();
+            const parts = [];
+            try {
+                say('Loading the handwriting reader…');
+                const model = await getHandwritingModel();
+                for (let i = 0; i < pages.length; i++) {
+                    if (cancelled) break;
+                    say(`Reading handwritten page ${i + 1} of ${pages.length}…`);
+                    const base = i / pages.length, span = 1 / pages.length;
+                    const canvas = await prepare(pages[i], HW_MAX_SIDE);
+                    if (cancelled) break;
+                    const res = await window.KHW.recognize(canvas, {
+                        model, signal: abort.signal,
+                        onProgress: f => { if (!cancelled) setProgress(base + span * f); },
+                    });
+                    const text = tidy(res.text);
+                    parts.push(pages.length > 1 ? `--- Page ${i + 1} ---\n${text}` : text);
+                    output.value = parts.join('\n\n');
+                }
+                if (!cancelled) {
+                    const secs = ((performance.now() - started) / 1000).toFixed(1);
+                    const chars = output.value.replace(/\s/g, '').length;
+                    say(chars
+                        ? `Done – ${chars.toLocaleString()} characters from ${pages.length} page(s) in ${secs}s. Handwriting recognition is experimental: check the text and correct mistakes.`
+                        : 'No handwriting found. Use dark ink on plain paper, a straight photo with good light, and separate letters.');
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    console.error(err);
+                    say('Handwriting recognition failed: ' + (err && err.message ? err.message : err));
+                }
+            } finally {
+                abort = null;
+                if (!cancelled) { setBusy(false); setProgress(null); }
+            }
+        }
+
         async function run() {
             if (busy || !pages.length) return;
+            if (handwritten()) return runHandwriting();
             if (typeof Tesseract === 'undefined') { say('The OCR library did not load. Check your connection and reload the page.'); return; }
             cancelled = false;
             setBusy(true);
@@ -480,6 +551,7 @@
         async function cancel() {
             if (!busy) return;
             cancelled = true;
+            if (abort) abort.abort();
             if (worker) { const w = worker; worker = null; w.terminate().catch(() => { }); }
             setBusy(false);
             setProgress(null);
@@ -525,6 +597,13 @@
                 case 'clear-text': output.value = ''; say(''); break;
             }
         });
+
+        // Language and layout options only apply to printed text.
+        function syncType() {
+            const hw = handwritten();
+            [langSel, columns].forEach(el => { el.disabled = hw; const lab = el.closest('label'); if (lab) lab.classList.toggle('is-disabled', hw); });
+        }
+        if (typeSel) { typeSel.addEventListener('change', syncType); syncType(); }
 
         window.addEventListener('pagehide', closeCamera);
         renderPages();

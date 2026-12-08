@@ -21,6 +21,11 @@ SCANNER = """<section class="scanner" aria-label="Kannada document scanner">
                 <p class="hint">Hold the page flat, fill the frame and avoid shadows and glare.</p>
             </div>
             <div class="tool-options">
+                <label class="opt">Text
+                    <select data-type>
+                        <option value="printed">Printed</option>
+                        <option value="handwritten">Handwritten (beta)</option>
+                    </select></label>
                 <label class="opt">Language
                     <select data-lang>
                         <option value="kan">Kannada</option>
@@ -52,11 +57,11 @@ SCANNER = """<section class="scanner" aria-label="Kannada document scanner">
 scan = {
     "slug": "scan",
     "title": "Kannada Document Scanner – Kannada OCR, Image & PDF to Text Online",
-    "description": "Scan Kannada documents, PDFs, books and printed pages to editable Unicode text. Free Kannada OCR that runs in your browser – photos, scans and PDFs never leave your device.",
+    "description": "Scan Kannada documents, PDFs, books, printed pages and handwritten notes to editable Unicode text. Free Kannada OCR that runs in your browser – photos, scans and PDFs never leave your device.",
     "crumb": "Kannada Document Scanner (OCR)",
     "h1": "Kannada Document Scanner (OCR)",
     "tagline": "ಕನ್ನಡ ದಾಖಲೆಗಳನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ, ಪಠ್ಯವಾಗಿ ಪಡೆಯಿರಿ",
-    "lead": "Turn a photo, scan or PDF of a printed Kannada page – a book, newspaper, circular or old letter – into editable <strong>Unicode Kannada text</strong>. The OCR model runs inside your browser, so your documents are never uploaded.",
+    "lead": "Turn a photo, scan or PDF of a printed Kannada page – a book, newspaper, circular or old letter – into editable <strong>Unicode Kannada text</strong>. Neatly handwritten Kannada can be read too (beta). The OCR models run inside your browser, so your documents are never uploaded.",
     "app": "Kannada Document Scanner",
     "hero_cta": "",
     "scripts": ["/lib/tesseract/tesseract.min.js", "/js/ocrScanner.js"],
@@ -81,7 +86,7 @@ scan = {
         <section>
             <h2>Tips for the best results</h2>
             <ul class="features">
-                <li>Use printed text. Handwriting is not recognised reliably.</li>
+                <li>Printed text gives the best results. For handwriting, choose <strong>Text: Handwritten (beta)</strong> – see the tips below.</li>
                 <li>For PDFs, remove pages you don't need (✕) before scanning – each page takes a second or two.</li>
                 <li>Photograph the page flat and straight, filling the frame, in even daylight without shadows or glare.</li>
                 <li>Higher resolution helps: a 300 dpi scan or a sharp phone photo works far better than a blurry screenshot.</li>
@@ -93,15 +98,27 @@ scan = {
         </section>
 
         <section>
+            <h2>Reading handwritten Kannada (beta)</h2>
+            <p>Choose <strong>Text: Handwritten (beta)</strong> before scanning. The handwriting reader finds the lines and words on the page, recognises each akshara – including ottaksharas written below the line, ಂ and ಃ – and joins them into Unicode words and sentences. It works best with:</p>
+            <ul class="features">
+                <li>Dark pen on plain white paper (no ruled lines), photographed straight and in good light.</li>
+                <li>Neat, separate aksharas – leave a small gap between letters and a clear gap between words.</li>
+                <li>Ottaksharas written under their letter, not touching the next line.</li>
+                <li>Short notes and forms rather than joined, fast handwriting, which is still hard to read.</li>
+            </ul>
+            <p>Handwriting differs a lot between people, so always check the result and correct it.</p>
+        </section>
+
+        <section>
             <h2>Private by design</h2>
-            <p>The scanner uses the open-source <a href="https://github.com/tesseract-ocr/tesseract" rel="noopener">Tesseract</a> OCR engine and its Kannada model, compiled to WebAssembly and running entirely on your device. PDFs are opened with <a href="https://mozilla.github.io/pdf.js/" rel="noopener">PDF.js</a>, also in the browser. Images and PDFs are never uploaded, so it is safe for office, legal and government papers.</p>
+            <p>The scanner uses the open-source <a href="https://github.com/tesseract-ocr/tesseract" rel="noopener">Tesseract</a> OCR engine and its Kannada model, compiled to WebAssembly and running entirely on your device. Handwriting is read by a small neural network that also runs in the page. PDFs are opened with <a href="https://mozilla.github.io/pdf.js/" rel="noopener">PDF.js</a>, also in the browser. Images and PDFs are never uploaded, so it is safe for office, legal and government papers.</p>
         </section>
 {related([("/", "Edit and format the text in the Kannada Nudi Editor"), ("/nudi-ascii-to-unicode/", "Convert old Nudi (ASCII) text to Unicode"), ("/kannada-speech-to-text/", "Kannada speech to text")])}""",
     "faqs": [
         ("How do I convert a Kannada image to text?", "Add the image or PDF on this page (choose, drop, paste or use your camera) and click Scan text. The recognised Unicode Kannada appears below, ready to copy or download."),
         ("Is the Kannada OCR free?", "Yes. It is free with no sign-up and no page limit."),
         ("Are my documents uploaded?", "No. The OCR model runs in your browser; images never leave your device."),
-        ("Can it read handwritten Kannada?", "No – it is trained on printed Kannada text. Handwriting usually gives poor results."),
+        ("Can it read handwritten Kannada?", "Yes, in beta. Choose Text: Handwritten (beta). It reads neat handwriting with separate letters and clear word gaps best; joined or very fast handwriting is still hard, so check the result."),
         ("Can I scan a Kannada PDF?", "Yes. Choose or drop the PDF and every page is added; remove the ones you don't need, then click Scan text. Scanned PDFs and PDFs whose Kannada text copies as gibberish both work, because each page is read as an image. Password-protected PDFs must be saved without a password first."),
         ("Why are some letters wrong?", "Blur, shadows, skew, small print and decorative fonts reduce accuracy. Retake the photo straight and sharp, or try with Clean up photo turned on or off. Always proofread the result."),
         ("Does it work on my phone?", "Yes. Use Take photo to capture pages with the phone camera, then scan."),
