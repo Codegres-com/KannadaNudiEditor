@@ -11,6 +11,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.Fragment
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.kannadanudi.keyboard.ads.BannerAdController
+import com.kannadanudi.keyboard.review.RatingPrompt
 
 class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListener {
 
@@ -23,6 +25,7 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
     private lateinit var bottomNav: BottomNavigationView
     private lateinit var topBarLayout: FrameLayout
     private lateinit var btnMenu: ImageButton
+    private var bannerAd: BannerAdController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -38,6 +41,9 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
         bottomNav = findViewById(R.id.bottom_navigation)
         topBarLayout = findViewById(R.id.top_bar_layout)
         btnMenu = findViewById(R.id.btnMenu)
+
+        // Banner ad at the top of the screen
+        bannerAd = BannerAdController(this, findViewById(R.id.ad_container)).also { it.start() }
 
         btnLanguageToggle.setOnClickListener {
             LanguageManager.toggleLanguage()
@@ -58,6 +64,9 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
                 commit()
             }
             bottomNav.selectedItemId = R.id.navigation_type
+
+            // Count this launch and show the Google Play rating popup when due
+            RatingPrompt.onAppLaunched(this)
         } else {
             keyboardFragment = supportFragmentManager.findFragmentByTag("KEYBOARD")!!
             typeFragment = supportFragmentManager.findFragmentByTag("TYPE")!!
@@ -92,7 +101,19 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
         updateBarStyles(activeFragment)
     }
 
+    override fun onResume() {
+        super.onResume()
+        bannerAd?.onResume()
+    }
+
+    override fun onPause() {
+        bannerAd?.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        bannerAd?.onDestroy()
+        bannerAd = null
         super.onDestroy()
         LanguageManager.removeListener(this)
     }

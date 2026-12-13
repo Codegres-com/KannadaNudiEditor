@@ -6,4 +6,6 @@
     <string name="subtype_inscript">Kannada (Inscript)</string>
     <string name="header_title">Nudi Keyboard</string>
     <string name="header_switch">Switch</string>
+    <string name="admob_app_id" translatable="false">ca-app-pub-7967255539189801~4341705570</string>
+    <string name="admob_banner_unit_id" translatable="false">ca-app-pub-7967255539189801/9402460562</string>
 </resources>

@@ -4,11 +4,19 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- Fragment container occupies full screen above the bottom nav -->
+    <!-- AdMob banner at the top of the screen -->
+    <FrameLayout
+        android:id="@+id/ad_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true" />
+
+    <!-- Fragment container occupies the screen between the banner and the bottom nav -->
     <FrameLayout
         android:id="@+id/fragment_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_below="@id/ad_container"
         android:layout_above="@id/bottom_navigation" />
 
     <!-- Top Bar with Menu, Title, and Language Switch, overlays fragment_container -->
@@ -16,6 +24,7 @@
         android:id="@+id/top_bar_layout"
         android:layout_width="match_parent"
         android:layout_height="56dp"
+        android:layout_below="@id/ad_container"
         android:background="#6200EE"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
