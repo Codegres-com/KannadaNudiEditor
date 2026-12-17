@@ -152,6 +152,39 @@
     </div>
 }
 
+@if (isImporting || importError != null)
+{
+    <div class="modal-backdrop show"></div>
+    <div class="modal show" style="display:block;" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
+                <div class="modal-body p-4">
+                    @if (importError != null)
+                    {
+                        <div class="text-center py-2">
+                            <span class="bi bi-exclamation-triangle text-danger" style="font-size: 2.5rem;"></span>
+                            <h6 class="fw-semibold text-dark mt-2 mb-1">Import failed</h6>
+                            <p class="text-muted small mb-3">@importError</p>
+                            <button type="button" class="btn btn-secondary px-4" @onclick="() => importError = null">Close</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-2">
+                            <h6 class="fw-semibold text-dark mb-1 text-truncate">Importing @pendingFileName</h6>
+                            <p class="text-muted small mb-3">@importStatus</p>
+                            <div class="progress rounded-pill mb-2" style="height: 12px; background-color: #f1f3f5;">
+                                <div class="progress-bar progress-bar-striped progress-bar-animated bg-success rounded-pill" role="progressbar" style="width: @((int)importProgress)%" aria-valuenow="@((int)importProgress)" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <div class="text-end text-muted small fw-semibold">@((int)importProgress)%</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @if (showTranslateModal)
 {
     <div class="modal-backdrop show"></div>
@@ -573,33 +606,80 @@
     string pendingFileExtension = "";
     byte[]? pendingFileBytes;
 
+    // Import progress state
+    const long MaxImportFileSize = 50 * 1024 * 1024; // 50MB
+    bool isImporting = false;
+    double importProgress = 0;
+    string importStatus = "";
+    string? importError;
+    DateTime lastProgressRender = DateTime.MinValue;
+
+    // Updates the progress bar and yields so the browser can repaint. WebAssembly runs on the
+    // UI thread, so without the yield the bar would only appear after the work is finished.
+    // Renders are throttled so tight loops don't spend their time re-rendering.
+    private async Task ReportImportProgress(double percent, string status, bool force = false)
+    {
+        importProgress = Math.Clamp(percent, 0, 100);
+        importStatus = status;
+        var now = DateTime.UtcNow;
+        if (!force && (now - lastProgressRender).TotalMilliseconds < 50) return;
+        lastProgressRender = now;
+        StateHasChanged();
+        await Task.Delay(1);
+    }
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024.0):0.0} MB" : $"{bytes / 1024.0:0} KB";
+
     private async Task LoadDocument(InputFileChangeEventArgs e)
     {
+        var file = e.File;
+        pendingFileName = file.Name;
+        pendingFileExtension = Path.GetExtension(file.Name).ToLowerInvariant();
+        importError = null;
+
+        if (pendingFileExtension != ".txt" && pendingFileExtension != ".docx")
+        {
+            importError = "Only .txt and .docx files are supported.";
+            return;
+        }
+        if (file.Size > MaxImportFileSize)
+        {
+            importError = $"This file is {FormatSize(file.Size)}. The maximum size is {FormatSize(MaxImportFileSize)}.";
+            return;
+        }
+
         try
         {
-            var file = e.File;
-            pendingFileName = file.Name;
-            pendingFileExtension = Path.GetExtension(file.Name).ToLowerInvariant();
+            isImporting = true;
+            await ReportImportProgress(0, "Reading file...", force: true);
 
-            if (pendingFileExtension != ".txt" && pendingFileExtension != ".docx")
+            // Read the file in chunks so progress can be shown for large files
+            using var stream = file.OpenReadStream(maxAllowedSize: MaxImportFileSize);
+            using var ms = new MemoryStream((int)file.Size);
+            var buffer = new byte[64 * 1024];
+            long total = Math.Max(1, file.Size);
+            int read;
+            while ((read = await stream.ReadAsync(buffer)) > 0)
             {
-                Console.WriteLine("Unsupported file type");
-                return;
+                ms.Write(buffer, 0, read);
+                await ReportImportProgress(ms.Length * 100.0 / total,
+                    $"Reading file... {FormatSize(ms.Length)} of {FormatSize(file.Size)}");
             }
-
-            // Read file into memory
-            using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024); // 5MB limit
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
             pendingFileBytes = ms.ToArray();
 
             // Show options modal
             importType = "Unicode"; // Reset to default
             showImportModal = true;
         }
-        catch(Exception ex)
+        catch (Exception ex)
         {
             Console.WriteLine("Error loading file: " + ex.Message);
+            importError = "Could not read the file: " + ex.Message;
+        }
+        finally
+        {
+            isImporting = false;
         }
     }
 
@@ -607,27 +687,39 @@
     {
         if (pendingFileBytes == null) return;
 
+        showImportModal = false;
+        isImporting = true;
+        importError = null;
+
         try
         {
             string htmlContent = "";
+            await ReportImportProgress(0, "Preparing...", force: true);
 
             if (pendingFileExtension == ".txt")
             {
-                // Assume UTF-8 for now, but could be ASCII if user says so?
-                // If user selected ASCII mode, it means the CONTENT is visually ASCII (Nudi),
-                // but the file encoding is likely ANSI or UTF-8.
-                // We'll decode as UTF-8 string first.
+                // Legacy files may be ANSI rather than UTF-8 (see DecodeTextFile).
                 string rawText = DecodeTextFile(pendingFileBytes);
+                await ReportImportProgress(10, "Decoding text...", force: true);
 
                 if (importType == "ASCII")
                 {
-                    // Mixed English + Nudi: convert only the Nudi words.
-                    htmlContent = FileConversionService.MixedAsciiToUnicodeConverter(rawText);
-                    // Wrap in p tags for Quill? Quill handles plain text usually, but setHtml expects HTML.
-                    // Let's wrap in <p> or just let Quill handle it.
-                    // But AsciiToUnicodeConverter returns plain text.
-                    // Escaping HTML chars in text is safer.
-                    htmlContent = System.Net.WebUtility.HtmlEncode(htmlContent).Replace("\n", "<br>");
+                    // Mixed English + Nudi: convert only the Nudi words. The converter works
+                    // word by word, so converting line batches gives the same result while
+                    // letting us report progress.
+                    var lines = rawText.Split('\n');
+                    var sb = new System.Text.StringBuilder(rawText.Length);
+                    const int batchSize = 200;
+                    for (int i = 0; i < lines.Length; i += batchSize)
+                    {
+                        int count = Math.Min(batchSize, lines.Length - i);
+                        string batch = string.Join('\n', lines, i, count);
+                        if (i > 0) sb.Append('\n');
+                        sb.Append(FileConversionService.MixedAsciiToUnicodeConverter(batch));
+                        await ReportImportProgress(10 + (i + count) * 75.0 / lines.Length,
+                            $"Converting Nudi text... line {i + count:N0} of {lines.Length:N0}");
+                    }
+                    htmlContent = System.Net.WebUtility.HtmlEncode(sb.ToString()).Replace("\n", "<br>");
                 }
                 else
                 {
@@ -644,6 +736,7 @@
                     // Font-aware conversion on the DOCX itself: only runs set in a Nudi font
                     // are converted, so English text in the same document stays English.
                     // (Mammoth drops font names, so this must happen before docToHtml.)
+                    await ReportImportProgress(10, "Converting Nudi fonts in document...", force: true);
                     var (converted, runs) = FileConversionService.DocxAsciiToUnicodeConverter(docxBytes);
                     if (runs > 0)
                     {
@@ -653,26 +746,31 @@
                 }
 
                 // Convert Docx to HTML using Mammoth (JS)
+                await ReportImportProgress(40, "Reading document layout...", force: true);
                 htmlContent = await JSRuntime.InvokeAsync<string>("quillInterop.docToHtml", docxBytes);
 
                 if (importType == "ASCII" && !convertedByFont)
                 {
                     // No Nudi font names in the file: fall back to word-level detection.
-                    htmlContent = ProcessHtmlAsciiToUnicode(htmlContent);
+                    htmlContent = await ProcessHtmlAsciiToUnicode(htmlContent, 60, 85);
                 }
             }
 
             if (!string.IsNullOrEmpty(htmlContent))
             {
+                await ReportImportProgress(90, "Loading into editor...", force: true);
                 await JSRuntime.InvokeVoidAsync("quillInterop.setHtml", htmlContent);
             }
+            await ReportImportProgress(100, "Done", force: true);
         }
         catch (Exception ex)
         {
             Console.WriteLine("Error importing file: " + ex.Message);
+            importError = "Could not import the file: " + ex.Message;
         }
         finally
         {
+            isImporting = false;
             CloseModal();
         }
     }
@@ -692,14 +790,20 @@
         }
     }
 
-    private string ProcessHtmlAsciiToUnicode(string html)
+    private async Task<string> ProcessHtmlAsciiToUnicode(string html, double progressFrom, double progressTo)
     {
         // Simple HTML walker: split by tags
         var parts = System.Text.RegularExpressions.Regex.Split(html, @"(<[^>]+>)");
         var sb = new System.Text.StringBuilder();
 
-        foreach (var part in parts)
+        for (int i = 0; i < parts.Length; i++)
         {
+            var part = parts[i];
+            if (i % 500 == 0)
+            {
+                await ReportImportProgress(progressFrom + (progressTo - progressFrom) * i / parts.Length,
+                    "Converting Nudi text...");
+            }
             if (part.StartsWith("<") && part.EndsWith(">"))
             {
                 sb.Append(part);
