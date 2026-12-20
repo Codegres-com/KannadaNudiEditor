@@ -23,6 +23,8 @@
     <link rel="stylesheet" href="/css/landing.css" />
     <script src="/js/nudiConverter.js" defer></script>
     <script src="/js/converterTool.js" defer></script>
+    <script src="/js/nudiDocConverter.js" defer></script>
+    <script src="/js/docConvertTool.js" defer></script>
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -137,7 +139,7 @@
 <a href="/kannada-typing/">Kannada Typing</a>
 <a href="/kannada-nudi-typing-keyboard-chart/">Key Chart</a>
 <a href="/baraha-kannada-typing/">Baraha Typing</a>
-<a href="/nudi-ascii-to-unicode/">Nudi Converter</a>
+<a href="/nudi-to-unicode/">Nudi Converter</a>
 <a href="/kannada-speech-to-text/">Speech to Text</a>
 <a href="/download/">Download</a>
             </nav>
@@ -161,7 +163,6 @@
                     <textarea id="tool-in-u2a" data-in lang="kn" rows="10" spellcheck="false" autocomplete="off" placeholder="Paste or type Unicode Kannada here, e.g. ಕನ್ನಡ"></textarea>
                     <div class="tool-actions">
                         <button type="button" class="btn btn-small btn-outline" data-action="sample">Sample text</button>
-                        <label class="btn btn-small btn-outline file-btn">Open .txt file<input type="file" accept=".txt,text/plain" data-file hidden /></label>
                         <button type="button" class="btn btn-small btn-outline" data-action="clear">Clear</button>
                     </div>
                 </div>
@@ -180,6 +181,17 @@
             </div>
             <p class="tool-status" data-status role="status" aria-live="polite"></p>
             <noscript><p>The converter needs JavaScript.</p></noscript>
+        </section>
+<section class="doc-tool" data-direction="u2a" aria-label="Document converter">
+            <h2>Convert a file – Word, Excel, PDF or text</h2>
+            <p>Convert Unicode Kannada documents to Nudi ASCII (Nudi 01 e font). Word and Excel files keep their formatting, tables and layout.</p>
+            <div class="doc-drop" data-drop>
+                <p class="doc-drop-title">Drop <strong>.docx</strong>, <strong>.xlsx</strong>, <strong>.pdf</strong> or <strong>.txt</strong> files here</p>
+                <label class="btn file-btn">Choose files<input type="file" multiple accept=".docx,.xlsx,.pdf,.txt,.csv,.doc,.xls" data-doc-file hidden /></label>
+                <p class="hint">Converted on your computer – files are never uploaded. Old .doc / .xls files: save them as .docx / .xlsx first.</p>
+            </div>
+            <div class="tool-options"></div>
+            <ul class="doc-results" data-results></ul>
         </section>
         <section>
             <h2>How to use the converted Nudi 4.0 text</h2>
@@ -202,7 +214,7 @@
             </tbody></table></div>
             <p>Use ASCII only when a tool truly requires it. For everything else, keep Unicode – and use the <a href="/nudi-ascii-to-unicode/">Nudi ASCII to Unicode converter</a> to bring old text back.</p>
         </section>
-<section class="no-print"><h2>Related guides</h2><ul class="related"><li><a href="/nudi-ascii-to-unicode/">Reverse: Nudi ASCII to Unicode</a></li><li><a href="/nudi-kannada-typing-in-ms-word/">Nudi Kannada typing in MS Word</a></li><li><a href="/how-to-type-in-nudi-kannada/">How to type in Nudi Kannada</a></li></ul></section>
+<section class="no-print"><h2>Related guides</h2><ul class="related"><li><a href="/unicode-to-nudi/">Unicode to Nudi converter – Word, Excel and PDF</a></li><li><a href="/nudi-ascii-to-unicode/">Reverse: Nudi ASCII to Unicode</a></li><li><a href="/nudi-kannada-typing-in-ms-word/">Nudi Kannada typing in MS Word</a></li><li><a href="/how-to-type-in-nudi-kannada/">How to type in Nudi Kannada</a></li></ul></section>
 <section class="faq"><h2>Frequently asked questions</h2>
 <details><summary>How do I convert Nudi 6.0 text to Nudi 4.0?</summary><p>Paste the Unicode Kannada into the left box on this page, copy the result on the right, paste it into your document and apply a Nudi ASCII font such as Nudi 01 e.</p></details>
 <details><summary>Why does the output look like English letters?</summary><p>Nudi 4.0 stores Kannada as Latin characters and needs a Nudi font to display them. Apply Nudi 01 e (or similar) to the pasted text.</p></details>
@@ -226,6 +238,8 @@
             </div>
             <ul>
 <li><a href="/">Online Kannada Editor</a></li>
+<li><a href="/nudi/">What is Nudi?</a></li>
+<li><a href="/english-to-kannada-typing/">English to Kannada Typing</a></li>
 <li><a href="/kannada-typing/">Kannada Typing (Nudi)</a></li>
 <li><a href="/how-to-type-in-nudi-kannada/">How to Type in Nudi</a></li>
 <li><a href="/kannada-nudi-typing-keyboard-chart/">Nudi Keyboard Chart</a></li>
@@ -236,8 +250,9 @@
 <li><a href="/how-to-type-karnataka-in-nudi/">Type Karnataka in Nudi</a></li>
 <li><a href="/nudi-kannada-typing-in-ms-word/">Nudi Typing in MS Word</a></li>
 <li><a href="/baraha-kannada-typing/">Baraha Typing</a></li>
+<li><a href="/nudi-to-unicode/">Nudi to Unicode Converter</a></li>
+<li><a href="/unicode-to-nudi/">Unicode to Nudi Converter</a></li>
 <li><a href="/nudi-ascii-to-unicode/">Nudi ASCII to Unicode</a></li>
-<li><a href="/nudi-to-unicode/">Nudi to Unicode (Word files)</a></li>
 <li><a href="/nudi-6-to-nudi-4-converter/">Nudi 6 to Nudi 4 Converter</a></li>
 <li><a href="/kannada-speech-to-text/">Speech to Text</a></li>
 <li><a href="/scan/">Kannada Scanner (OCR)</a></li>

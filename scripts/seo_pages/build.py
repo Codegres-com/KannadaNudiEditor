@@ -25,6 +25,8 @@ sys.path.insert(0, str(HERE))
 
 import common  # noqa: E402
 import pages_charts  # noqa: E402
+import pages_convert  # noqa: E402
+import pages_general  # noqa: E402
 import pages_scan  # noqa: E402
 import pages_software  # noqa: E402
 import pages_tools  # noqa: E402
@@ -33,18 +35,21 @@ import pages_typing  # noqa: E402
 WWW = HERE.parent.parent / "KannadaNudiWeb" / "wwwroot"
 
 GENERATED = (pages_typing.PAGES + pages_charts.PAGES + pages_software.PAGES + pages_tools.PAGES
-             + pages_scan.PAGES)
+             + pages_scan.PAGES + pages_convert.PAGES + pages_general.PAGES)
 
 # Hand-written pages: (slug, sitemap priority). Their nav and footer are refreshed.
 HAND_WRITTEN = [
     ("kannada-typing", "0.9"),
     ("baraha-kannada-typing", "0.9"),
-    ("nudi-to-unicode", "0.9"),
     ("kannada-speech-to-text", "0.8"),
     ("download", "0.8"),
 ]
 PRIORITY = {
     "nudi-ascii-to-unicode": "0.9",
+    "nudi-to-unicode": "0.9",
+    "unicode-to-nudi": "0.9",
+    "english-to-kannada-typing": "0.9",
+    "nudi": "0.9",
     "kannada-nudi-typing-keyboard-chart": "0.9",
     "how-to-type-in-nudi-kannada": "0.9",
     "scan": "0.9",
@@ -54,17 +59,20 @@ NODE_CHECK = r"""
 const path = require('path');
 const fs = require('fs');
 const www = process.argv[1];
-const { translate } = require(path.join(www, 'js/nudiTypeBox.js'));
+const { translate, translateBaraha } = require(path.join(www, 'js/nudiTypeBox.js'));
 const C = require(path.join(www, 'js/nudiConverter.js'));
 const r = f => JSON.parse(fs.readFileSync(path.join(www, 'Resources', f), 'utf8'));
 const conv = C.fromJson(r('AsciiToUnicodeMapping.json'), r('UnicodeToAsciiMapping.json'));
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-function type(keys) {
+function type(keys, fn) {
+  fn = fn || translate;
   const st = { buf: '' }; let out = '';
-  for (const k of keys) { const [t, del] = translate(st, k); out = out.slice(0, out.length - del) + t; }
+  for (const k of keys) { const [t, del] = fn(st, k); out = out.slice(0, out.length - del) + t; }
   return out;
 }
-const bad = input.typed.filter(([k, want]) => type(k) !== want).map(([k, want]) => [k, want, type(k)]);
+const bad = input.typed.filter(([k, want]) => type(k) !== want).map(([k, want]) => [k, want, type(k)])
+  .concat(input.baraha.filter(([k, want]) => type(k, translateBaraha) !== want)
+    .map(([k, want]) => ['baraha:' + k, want, type(k, translateBaraha)]));
 const ascii = conv.unicodeToAscii(input.u2aSample);
 const back = conv.asciiToUnicode(ascii);
 process.stdout.write(JSON.stringify({ bad, ascii, roundTrip: back === input.u2aSample, back }));
@@ -73,7 +81,8 @@ process.stdout.write(JSON.stringify({ bad, ascii, roundTrip: back === input.u2aS
 
 def verify_with_node() -> str:
     pairs = sorted(set(common.TYPED_EXAMPLES))
-    payload = json.dumps({"typed": pairs, "u2aSample": pages_tools.U2A_SAMPLE})
+    baraha = sorted(set(common.BARAHA_EXAMPLES))
+    payload = json.dumps({"typed": pairs, "baraha": baraha, "u2aSample": pages_tools.U2A_SAMPLE})
     res = subprocess.run(["node", "-e", NODE_CHECK, str(WWW)], input=payload, capture_output=True,
                          text=True, check=True)
     out = json.loads(res.stdout)
@@ -83,7 +92,7 @@ def verify_with_node() -> str:
         sys.exit(f"{len(out['bad'])} keystroke example(s) are wrong")
     if not out["roundTrip"]:
         sys.exit(f"Converter sample does not round-trip: {out['back']!r}")
-    print(f"Verified {len(pairs)} keystroke examples and the converter sample.")
+    print(f"Verified {len(pairs)} Nudi and {len(baraha)} Baraha typing examples and the converter sample.")
     return out["ascii"]
 
 

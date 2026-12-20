@@ -93,8 +93,8 @@
             file.addEventListener('change', () => {
                 const f = file.files && file.files[0];
                 if (!f) return;
-                if (/\.docx?$/i.test(f.name)) {
-                    say('Word files keep their formatting in the editor – see "Convert a Word file" below.');
+                if (/\.(docx?|xlsx?|pdf)$/i.test(f.name)) {
+                    say('For Word, Excel and PDF files use "Convert a file" below.');
                     file.value = '';
                     return;
                 }

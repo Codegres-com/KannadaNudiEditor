@@ -455,3 +455,37 @@ button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .kagunita { font-size: 8pt; }
     .kagunita .glyph { font-size: 11pt; }
 }
+
+/* Document converter (Word / Excel / PDF / txt) */
+.doc-tool {
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.doc-tool h2 { font-size: 1.2rem; }
+.doc-drop {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 1.75rem 1rem;
+    border: 2px dashed #b8c4cf;
+    border-radius: 12px;
+    background: var(--soft);
+    text-align: center;
+}
+.doc-drop.is-over { border-color: var(--brand); background: #eaf2fb; }
+.doc-drop-title { margin: 0; font-size: 1.05rem; }
+.doc-drop .hint { margin: 0; }
+.doc-results { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.75rem; }
+.doc-item { padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.doc-name { font-weight: 600; word-break: break-all; }
+.doc-status { font-size: 0.9rem; color: var(--muted); margin: 0.25rem 0 0.5rem; }
+.doc-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.doc-actions .btn { font-size: 0.9rem; }
+.doc-error .doc-status, p.doc-error { color: #b42318; }
+
+/* English to Kannada typing tool */
+.try-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.try-controls select { font: inherit; font-size: 0.9rem; padding: 0.25rem 0.4rem; border-radius: 6px; border: 1px solid #c9d1d9; }
+.typing-tool textarea { font-size: 1.4rem; min-height: 10rem; }
+.typing-tool .tool-actions { margin-top: 0.5rem; }

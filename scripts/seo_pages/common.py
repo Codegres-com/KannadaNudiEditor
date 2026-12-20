@@ -16,7 +16,7 @@ NAV = [
     ("/kannada-typing/", "Kannada Typing"),
     ("/kannada-nudi-typing-keyboard-chart/", "Key Chart"),
     ("/baraha-kannada-typing/", "Baraha Typing"),
-    ("/nudi-ascii-to-unicode/", "Nudi Converter"),
+    ("/nudi-to-unicode/", "Nudi Converter"),
     ("/kannada-speech-to-text/", "Speech to Text"),
     ("/download/", "Download"),
 ]
@@ -24,6 +24,8 @@ NAV = [
 # Footer: every landing page, so each one is reachable from all others.
 FOOTER = [
     ("/", "Online Kannada Editor"),
+    ("/nudi/", "What is Nudi?"),
+    ("/english-to-kannada-typing/", "English to Kannada Typing"),
     ("/kannada-typing/", "Kannada Typing (Nudi)"),
     ("/how-to-type-in-nudi-kannada/", "How to Type in Nudi"),
     ("/kannada-nudi-typing-keyboard-chart/", "Nudi Keyboard Chart"),
@@ -34,8 +36,9 @@ FOOTER = [
     ("/how-to-type-karnataka-in-nudi/", "Type Karnataka in Nudi"),
     ("/nudi-kannada-typing-in-ms-word/", "Nudi Typing in MS Word"),
     ("/baraha-kannada-typing/", "Baraha Typing"),
+    ("/nudi-to-unicode/", "Nudi to Unicode Converter"),
+    ("/unicode-to-nudi/", "Unicode to Nudi Converter"),
     ("/nudi-ascii-to-unicode/", "Nudi ASCII to Unicode"),
-    ("/nudi-to-unicode/", "Nudi to Unicode (Word files)"),
     ("/nudi-6-to-nudi-4-converter/", "Nudi 6 to Nudi 4 Converter"),
     ("/kannada-speech-to-text/", "Speech to Text"),
     ("/scan/", "Kannada Scanner (OCR)"),
@@ -85,6 +88,20 @@ KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
 
 # Every (keys, expected Kannada) pair used on any page; verified by build.py with the JS engine.
 TYPED_EXAMPLES: list[tuple[str, str]] = []
+# Same for Baraha phonetic typing (checked against translateBaraha in js/nudiTypeBox.js).
+BARAHA_EXAMPLES: list[tuple[str, str]] = []
+
+
+def baraha_table(rows, caption=None) -> str:
+    """rows: (english spelling, kannada[, meaning])"""
+    body = []
+    for row in rows:
+        BARAHA_EXAMPLES.append((row[0], row[1]))
+        m = f"<td>{esc(row[2])}</td>" if len(row) > 2 else "<td></td>"
+        body.append(f'<tr><td><code>{esc(row[0])}</code></td><td lang="kn">{esc(row[1])}</td>{m}</tr>')
+    cap = f"<caption>{esc(caption)}</caption>" if caption else ""
+    return (f'<div class="table-scroll"><table class="examples">{cap}<thead><tr><th>You type</th><th>You get</th>'
+            f'<th>Meaning</th></tr></thead><tbody>{"".join(body)}</tbody></table></div>')
 
 
 def keys_html(keys: str) -> str:

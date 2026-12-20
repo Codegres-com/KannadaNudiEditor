@@ -1,7 +1,7 @@
 """Converter tool pages: Nudi ASCII -> Unicode, and Unicode (Nudi 6) -> ASCII (Nudi 4)."""
 from common import related, esc
 
-TOOL_SCRIPTS = ["/js/nudiConverter.js", "/js/converterTool.js"]
+TOOL_SCRIPTS = ["/js/nudiConverter.js", "/js/converterTool.js", "/js/nudiDocConverter.js", "/js/docConvertTool.js"]
 
 A2U_SAMPLE = "__A2U_SAMPLE__"  # filled in by build.py from U2A_SAMPLE via the real converter
 U2A_SAMPLE = "ಕನ್ನಡ ನುಡಿ ಸಂಪಾದಕ. ಕರ್ನಾಟಕ ಸರ್ಕಾರ. ಶ್ರೀ ಸತ್ಯವಾದ. ಜ್ಞಾನ ಮತ್ತು ವಿಜ್ಞಾನ."
@@ -24,7 +24,6 @@ def tool(direction: str, sample: str) -> str:
                     <textarea id="tool-in-{direction}" data-in{in_lang} rows="10" spellcheck="false" autocomplete="off" placeholder="{esc(in_ph)}"></textarea>
                     <div class="tool-actions">
                         <button type="button" class="btn btn-small btn-outline" data-action="sample">Sample text</button>
-                        <label class="btn btn-small btn-outline file-btn">Open .txt file<input type="file" accept=".txt,text/plain" data-file hidden /></label>
                         <button type="button" class="btn btn-small btn-outline" data-action="clear">Clear</button>
                     </div>
                 </div>
@@ -46,6 +45,25 @@ def tool(direction: str, sample: str) -> str:
         </section>"""
 
 
+def doc_tool(direction: str) -> str:
+    a2u = direction == "a2u"
+    what = ("old Nudi (ASCII) documents to Unicode Kannada" if a2u
+            else "Unicode Kannada documents to Nudi ASCII (Nudi 01 e font)")
+    mixed = ("""<label class="opt"><input type="checkbox" data-doc-mixed /> Text and PDF files mix English with Nudi – keep English words</label>"""
+             if a2u else "")
+    return f"""<section class="doc-tool" data-direction="{direction}" aria-label="Document converter">
+            <h2>Convert a file – Word, Excel, PDF or text</h2>
+            <p>Convert {what}. Word and Excel files keep their formatting, tables and layout.</p>
+            <div class="doc-drop" data-drop>
+                <p class="doc-drop-title">Drop <strong>.docx</strong>, <strong>.xlsx</strong>, <strong>.pdf</strong> or <strong>.txt</strong> files here</p>
+                <label class="btn file-btn">Choose files<input type="file" multiple accept=".docx,.xlsx,.pdf,.txt,.csv,.doc,.xls" data-doc-file hidden /></label>
+                <p class="hint">Converted on your computer – files are never uploaded. Old .doc / .xls files: save them as .docx / .xlsx first.</p>
+            </div>
+            <div class="tool-options">{mixed}</div>
+            <ul class="doc-results" data-results></ul>
+        </section>"""
+
+
 a2u = {
     "slug": "nudi-ascii-to-unicode",
     "title": "Nudi ASCII to Unicode Converter – Convert Old Nudi Format to Kannada",
@@ -59,6 +77,7 @@ a2u = {
     "scripts": TOOL_SCRIPTS,
     "body": f"""
 {tool("a2u", A2U_SAMPLE)}
+{doc_tool("a2u")}
         <section>
             <h2>How to convert old Nudi format to Kannada</h2>
             <ol class="steps">
@@ -70,8 +89,8 @@ a2u = {
         </section>
 
         <section>
-            <h2>Convert a whole Word file with formatting</h2>
-            <p>For .docx files, the <a href="/">Kannada Nudi Editor</a> converts the entire document while keeping headings, bold, tables and layout – and only converts text in Nudi fonts, so English paragraphs stay English. Open the file and choose <strong>ASCII (Nudi/Baraha)</strong> on import. <a href="/nudi-to-unicode/">Step-by-step guide →</a></p>
+            <h2>Convert whole Word, Excel and PDF files</h2>
+            <p>Use <strong>Convert a file</strong> above for .docx, .xlsx, .pdf and .txt files. Only text in Nudi fonts is converted, so English paragraphs and cells stay English, and headings, bold, tables and layout are kept. <a href="/nudi-to-unicode/">More about converting documents →</a></p>
         </section>
 
         <section>
@@ -90,13 +109,13 @@ a2u = {
             <h2>Private by design</h2>
             <p>The conversion runs entirely in your browser. Your text is never uploaded to a server, so it is safe for office, legal and government documents.</p>
         </section>
-{related([("/nudi-6-to-nudi-4-converter/", "Reverse: Unicode to Nudi ASCII (Nudi 6 to Nudi 4)"), ("/nudi-to-unicode/", "Convert Nudi Word (.docx) files"), ("/nudi-kannada-typing-in-ms-word/", "Nudi Kannada typing in MS Word")])}""",
+{related([("/nudi-6-to-nudi-4-converter/", "Reverse: Unicode to Nudi ASCII (Nudi 6 to Nudi 4)"), ("/nudi-to-unicode/", "Nudi to Unicode converter – Word, Excel and PDF"), ("/nudi-kannada-typing-in-ms-word/", "Nudi Kannada typing in MS Word")])}""",
     "faqs": [
         ("How do I convert Nudi format to Kannada Unicode?", "Paste the old Nudi text into the left box on this page. The Unicode Kannada appears on the right; click Copy to use it anywhere."),
         ("Which fonts does this converter support?", "Text typed with the Nudi ASCII fonts (Nudi 01 e, Nudi 01 k, Nudi 02 e, Nudi 05 e, Nudi 10 e, Nudi Akshara and similar). Baraha ANSI text uses a closely related encoding and usually converts as well."),
         ("Does it handle ottaksharas, arkavattu and vowel signs?", "Yes. Conjuncts, ra-ottu, arkavattu, deergha and split vowel signs are rearranged into correct Unicode order."),
         ("My pasted text already shows as Kannada letters. Do I need to convert it?", "If it shows correctly in any font (for example in a browser or on your phone), it is already Unicode. If it only looks right with a Nudi font selected, it is ASCII and needs converting."),
-        ("Is there a file size limit?", "No. Very large texts take a moment longer; for whole Word files use the <a href=\"/nudi-to-unicode/\">editor's file conversion</a>."),
+        ("Is there a file size limit?", "No. Very large texts take a moment longer; for whole files use <strong>Convert a file</strong> on this page."),
         ("Is the converter free?", "Yes, completely free with no sign-up."),
     ],
 }
@@ -114,6 +133,7 @@ u2a = {
     "scripts": TOOL_SCRIPTS,
     "body": f"""
 {tool("u2a", U2A_SAMPLE)}
+{doc_tool("u2a")}
         <section>
             <h2>How to use the converted Nudi 4.0 text</h2>
             <ol class="steps">
@@ -135,7 +155,7 @@ u2a = {
             </tbody></table></div>
             <p>Use ASCII only when a tool truly requires it. For everything else, keep Unicode – and use the <a href="/nudi-ascii-to-unicode/">Nudi ASCII to Unicode converter</a> to bring old text back.</p>
         </section>
-{related([("/nudi-ascii-to-unicode/", "Reverse: Nudi ASCII to Unicode"), ("/nudi-kannada-typing-in-ms-word/", "Nudi Kannada typing in MS Word"), ("/how-to-type-in-nudi-kannada/", "How to type in Nudi Kannada")])}""",
+{related([("/unicode-to-nudi/", "Unicode to Nudi converter – Word, Excel and PDF"), ("/nudi-ascii-to-unicode/", "Reverse: Nudi ASCII to Unicode"), ("/nudi-kannada-typing-in-ms-word/", "Nudi Kannada typing in MS Word"), ("/how-to-type-in-nudi-kannada/", "How to type in Nudi Kannada")])}""",
     "faqs": [
         ("How do I convert Nudi 6.0 text to Nudi 4.0?", "Paste the Unicode Kannada into the left box on this page, copy the result on the right, paste it into your document and apply a Nudi ASCII font such as Nudi 01 e."),
         ("Why does the output look like English letters?", "Nudi 4.0 stores Kannada as Latin characters and needs a Nudi font to display them. Apply Nudi 01 e (or similar) to the pasted text."),

@@ -517,8 +517,13 @@
         };
     }
 
-    async function load(base) {
+    const loading = {};
+    function load(base) {
         base = base || '/Resources/';
+        return (loading[base] = loading[base] || loadFrom(base));
+    }
+
+    async function loadFrom(base) {
         const get = f => fetch(base + f).then(r => {
             if (!r.ok) throw new Error('Could not load ' + f);
             return r.json();
