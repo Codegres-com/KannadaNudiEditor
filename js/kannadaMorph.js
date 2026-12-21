@@ -215,5 +215,5 @@
 
     const api = { analyse, toSounds, toLetters };
     if (typeof module !== 'undefined') module.exports = api;
-    if (typeof window !== 'undefined') window.KannadaMorph = api;
+    if (typeof self !== 'undefined') self.KannadaMorph = api; // a page or a worker
 })();

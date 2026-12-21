@@ -21,6 +21,12 @@ window.quillInterop = {
         return false;
     },
 
+    // Spell check is an extra: the editor must work even if it cannot start.
+    enableSpellCheck: function () {
+        try { window.kannadaSpellCheck.attach(this.quill); }
+        catch (e) { console.error("Spell check could not start", e); }
+    },
+
     init: function (elementId, dotNetReference) {
         if (!window.Quill) {
             console.error("Quill JS not found");
