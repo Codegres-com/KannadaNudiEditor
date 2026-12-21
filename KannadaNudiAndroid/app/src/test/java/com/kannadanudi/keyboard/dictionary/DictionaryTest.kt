@@ -45,6 +45,53 @@ class DictionaryTest {
     }
 
     @Test
+    fun `common Kannada words are found`() {
+        for (w in COMMON) assertEquals(w, search(w).general.first().word)
+    }
+
+    @Test
+    fun `suggestions include the general dictionary`() {
+        assertTrue("ಮನೆ" in suggest("ಮನ"))
+        assertTrue("ಪುಸ್ತಕ" in suggest("ಪುಸ್ತ"))
+        assertTrue("ನೀರು" in suggest("ನೀರ್"))
+        assertTrue("water" in suggest("wat"))
+        assertTrue("ಮನೆ" in suggest("mane"))
+        assertTrue("ನೀರು" in suggest("neer"))
+        assertTrue("Heart" in suggest("Heart") || "heart" in suggest("Heart"))
+        for (w in COMMON) assertEquals(w, suggest(w).first())
+        for (q in listOf("", " ", "?", "್", "a", "ಅ", "😀", "water li", "zzzz")) assertTrue(suggest(q).size <= 8)
+    }
+
+    @Test
+    fun `English letters are typed as Kannada`() {
+        assertEquals("ಮನೆ", type("mane"))
+        assertEquals("ನೀರು", type("nIru"))
+        assertEquals("ಕನ್ನಡ", type("kannaDa"))
+        assertEquals("ಹಕ್ಕಿ", type("hakki"))
+        assertEquals("ಪುಸ್ತಕ", type("pustaka"))
+        assertEquals("ಮನೆ ಮರ", type("mane mara"))
+        assertEquals("ಮನೆ", type("ಮನೆ"))
+    }
+
+    @Test
+    fun `pasted and deleted text is not converted`() {
+        val typing = KannadaTyping()
+        assertNull(typing.onChanged(0, "", "heart"))
+        assertNull(typing.onChanged(4, "t", ""))
+    }
+
+    /** Types [keys] one by one, as a keyboard does. */
+    private fun type(keys: String): String {
+        val typing = KannadaTyping()
+        val text = StringBuilder()
+        for (k in keys) {
+            text.append(k)
+            typing.onChanged(text.length - 1, "", k.toString())?.let { text.replace(it.start, it.end, it.text) }
+        }
+        return text.toString()
+    }
+
+    @Test
     fun `odd queries are harmless`() {
         for (q in listOf("", " ", "?", "(", "a", "ಅ", "್", "zzzzzzzz", "'", "\\E", "123", "é", "😀", "the of")) search(q)
         assertTrue(search("😀").isEmpty)
@@ -65,9 +112,15 @@ class DictionaryTest {
         }
     }
 
+    private fun suggest(q: String) = DictionaryRepository.suggest(science, alar, q)
+
     private fun search(q: String) = DictionaryRepository.search(science, alar, q.trim())
 
     private companion object {
+        val COMMON = ("ಮನೆ ನೀರು ಊಟ ಮರ ಹೂವು ಹಣ್ಣು ತಾಯಿ ತಂದೆ ಅಮ್ಮ ಅಪ್ಪ ಅಣ್ಣ ಅಕ್ಕ ಮಗು ಹುಡುಗ ಹುಡುಗಿ ಶಾಲೆ ಪುಸ್ತಕ ದಿನ " +
+            "ರಾತ್ರಿ ಸೂರ್ಯ ಚಂದ್ರ ಆಕಾಶ ಭೂಮಿ ಮಳೆ ಗಾಳಿ ಬೆಂಕಿ ನಾಯಿ ಬೆಕ್ಕು ಆನೆ ಹಕ್ಕಿ ಹಾಲು ಅನ್ನ ಕನ್ನಡ ಪ್ರೀತಿ ಸ್ನೇಹ ಸತ್ಯ " +
+            "ಕೆಲಸ ಹಣ ದೇವರು ಕಣ್ಣು ಕೈ ತಲೆ ಹೊಟ್ಟೆ ಹೃದಯ ಒಂದು ನಾನು ದೊಡ್ಡ ಕೆಂಪು ಮಾಡು ಹೋಗು ನೋಡು ಓದು ಊರು ನಗರ ಹಳ್ಳಿ " +
+            "ನದಿ ಸಮುದ್ರ ಚಿನ್ನ ಉಪ್ಪು ಸ್ವಾತಂತ್ರ್ಯ ವಿಜ್ಞಾನ ಸರ್ಕಾರ ಆರೋಗ್ಯ ಆಸ್ಪತ್ರೆ ಬೆಳಕು ಸಂತೋಷ").split(' ')
         val DATA = File("../../KannadaNudiWeb/wwwroot/dictionary")
         val science by lazy { ScienceDictionary.parse(File(DATA, "zoology.json").readText()) }
         val alar by lazy { AlarDictionary { p -> File(DATA, "alar/$p").takeIf { it.exists() }?.readText() } }

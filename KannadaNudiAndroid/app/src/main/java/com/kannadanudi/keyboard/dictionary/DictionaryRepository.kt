@@ -45,10 +45,14 @@ class DictionaryRepository private constructor(context: Context) {
     suspend fun load(): ScienceDictionary = withContext(worker) { scienceNow() }
 
     suspend fun search(query: String): SearchResult = withContext(worker) {
-        val science = scienceNow()
-        val alar = alar ?: AlarDictionary { path -> readAsset("alar/$path") }.also { alar = it }
-        search(science, alar, query.trim())
+        search(scienceNow(), alarNow(), query.trim())
     }
+
+    /** Autocomplete words from both dictionaries. */
+    suspend fun suggest(query: String): List<String> = withContext(worker) { suggest(scienceNow(), alarNow(), query) }
+
+    private fun alarNow(): AlarDictionary =
+        alar ?: AlarDictionary { path -> readAsset("alar/$path") }.also { alar = it }
 
     private fun scienceNow(): ScienceDictionary = science
         ?: ScienceDictionary.parse(readAsset("zoology.json") ?: throw FileNotFoundException("zoology.json"))
@@ -66,6 +70,26 @@ class DictionaryRepository private constructor(context: Context) {
 
         fun get(context: Context): DictionaryRepository = instance ?: synchronized(this) {
             instance ?: DictionaryRepository(context).also { instance = it }
+        }
+
+        /** Same as suggestAll() in KannadaNudiWeb/wwwroot/js/dictionary.js. */
+        fun suggest(science: ScienceDictionary, alar: AlarDictionary, query: String, limit: Int = 8): List<String> {
+            if (query.isBlank()) return emptyList()
+            val terms = science.suggest(query, limit)
+            if (DictionaryText.isKannada(query)) {
+                val general = alar.suggestKannada(query, limit)
+                return (general.take(limit - 2) + terms.take(2) + general + terms)
+                    .distinctBy(DictionaryText::normKn).take(limit)
+            }
+            val n = DictionaryText.normEn(query)
+            val general = alar.suggestEnglish(query, limit)
+            val sounds = alar.suggestSounds(query)
+            // terms holds near spellings when nothing starts with the query; show those only as a last resort.
+            val starting = terms.filter { DictionaryText.normEn(it).startsWith(n) }
+            if (starting.isEmpty() && general.isEmpty() && sounds.isEmpty()) return terms
+            val exact = starting.filter { DictionaryText.normEn(it) == n }
+            return (exact + general.take(3) + starting + general)
+                .distinctBy(DictionaryText::normEn).take(limit - sounds.size) + sounds
         }
 
         fun search(science: ScienceDictionary, alar: AlarDictionary, query: String): SearchResult {

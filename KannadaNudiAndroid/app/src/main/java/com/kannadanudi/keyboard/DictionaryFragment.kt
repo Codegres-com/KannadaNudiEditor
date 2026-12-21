@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import android.text.InputType
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.KeyEvent
@@ -20,6 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.core.text.HtmlCompat
+import androidx.core.widget.addTextChangedListener
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -30,12 +32,14 @@ import com.kannadanudi.keyboard.dictionary.DictionaryAdapter
 import com.kannadanudi.keyboard.dictionary.DictionaryRepository
 import com.kannadanudi.keyboard.dictionary.DictionaryRow
 import com.kannadanudi.keyboard.dictionary.DictionaryText
+import com.kannadanudi.keyboard.dictionary.KannadaTyping
 import com.kannadanudi.keyboard.dictionary.ScienceDictionary
 import com.kannadanudi.keyboard.dictionary.ScienceEntry
 import com.kannadanudi.keyboard.dictionary.SearchResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.util.Locale
 import java.util.TimeZone
 
@@ -48,6 +52,7 @@ import java.util.TimeZone
 class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener, DictionaryAdapter.Listener {
 
     private lateinit var etSearch: AutoCompleteTextView
+    private lateinit var btnTyping: TextView
     private lateinit var btnClear: ImageButton
     private lateinit var btnSearch: ImageButton
     private lateinit var tvStatus: TextView
@@ -60,6 +65,10 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var kannadaVoice = false
+
+    private val typing = KannadaTyping()
+    private var kannadaTyping = false
+    private var settingText = false // the app, not the user, is changing the search box
 
     private val repository get() = DictionaryRepository.get(requireContext())
 
@@ -76,6 +85,7 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         etSearch = view.findViewById(R.id.etDictionarySearch)
+        btnTyping = view.findViewById(R.id.btnDictionaryTyping)
         btnClear = view.findViewById(R.id.btnDictionaryClear)
         btnSearch = view.findViewById(R.id.btnDictionarySearch)
         tvStatus = view.findViewById(R.id.tvDictionaryStatus)
@@ -97,8 +107,9 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
         etSearch.doAfterTextChanged {
             btnClear.visibility = if (it.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
+        setUpKannadaTyping()
         btnClear.setOnClickListener {
-            etSearch.setText("")
+            setSearchText("")
             etSearch.requestFocus()
             inputMethodManager().showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
         }
@@ -155,6 +166,67 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
         etSearch.hint = tr("Search English or Kannada", "ಇಂಗ್ಲಿಷ್ ಅಥವಾ ಕನ್ನಡ ಪದ ಹುಡುಕಿ")
         btnSearch.contentDescription = tr("Search", "ಹುಡುಕಿ")
         btnClear.contentDescription = tr("Clear", "ಅಳಿಸಿ")
+        showTypingMode()
+    }
+
+    // ------------------------------------------------------------------ Kannada / English typing
+
+    private fun preferences() = requireContext().getSharedPreferences("dictionary", Context.MODE_PRIVATE)
+
+    private fun setUpKannadaTyping() {
+        kannadaTyping = preferences().getBoolean(PREF_KANNADA_TYPING, false)
+        btnTyping.setOnClickListener {
+            kannadaTyping = !kannadaTyping
+            preferences().edit().putBoolean(PREF_KANNADA_TYPING, kannadaTyping).apply()
+            showTypingMode()
+            etSearch.requestFocus()
+            inputMethodManager().restartInput(etSearch)
+            inputMethodManager().showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
+        }
+
+        var removed = ""
+        var edit: KannadaTyping.Edit? = null
+        etSearch.addTextChangedListener(
+            beforeTextChanged = { s, start, count, _ ->
+                if (!settingText) removed = s?.substring(start, start + count) ?: ""
+            },
+            onTextChanged = { s, start, _, count ->
+                if (!settingText) {
+                    edit = if (kannadaTyping && s != null) typing.onChanged(start, removed, s.substring(start, start + count))
+                        else null
+                }
+            },
+            afterTextChanged = { s ->
+                val e = edit
+                edit = null
+                if (e != null && s != null && !settingText) {
+                    settingText = true
+                    s.replace(e.start, e.end, e.text)
+                    settingText = false
+                }
+            }
+        )
+    }
+
+    private fun showTypingMode() {
+        typing.reset()
+        btnTyping.text = if (kannadaTyping) "ಕನ್ನಡ" else "ENG"
+        btnTyping.isSelected = kannadaTyping
+        btnTyping.contentDescription =
+            if (kannadaTyping) tr("Typing Kannada. Switch to English", "ಕನ್ನಡ ಟೈಪಿಂಗ್. ಇಂಗ್ಲಿಷ್‌ಗೆ ಬದಲಿಸಿ")
+            else tr("Typing English. Switch to Kannada", "ಇಂಗ್ಲಿಷ್ ಟೈಪಿಂಗ್. ಕನ್ನಡಕ್ಕೆ ಬದಲಿಸಿ")
+        // "Visible password" makes keyboards send each letter as it is typed, without autocorrect,
+        // which would otherwise undo the conversion. The raw setter keeps the font.
+        val plain = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        etSearch.setRawInputType(if (kannadaTyping) plain or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else plain)
+    }
+
+    /** Puts a finished word in the search box: no suggestions, no conversion to Kannada. */
+    private fun setSearchText(text: String) {
+        settingText = true
+        etSearch.setText(text, false)
+        settingText = false
+        typing.reset()
     }
 
     // ------------------------------------------------------------------ pages
@@ -174,7 +246,7 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
         val page = pages.lastOrNull() ?: HOME
         val query = if (page.startsWith("?")) page.drop(1) else ""
         if (!keepScroll) {
-            etSearch.setText(query, false)
+            setSearchText(query)
             etSearch.setSelection(etSearch.length())
         }
         etSearch.dismissDropDown()
@@ -385,7 +457,7 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
         inputMethodManager().hideSoftInputFromWindow(etSearch.windowToken, 0)
     }
 
-    /** Autocomplete from the science dictionary; filtering runs on the widget's own thread. */
+    /** Autocomplete from both dictionaries; filtering runs on the widget's own thread. */
     private inner class SuggestionAdapter(context: Context) :
         ArrayAdapter<String>(context, R.layout.dictionary_suggestion) {
 
@@ -393,7 +465,12 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
 
         private val filter = object : Filter() {
             override fun performFiltering(constraint: CharSequence?): FilterResults {
-                val words = repository.science?.suggest(constraint?.toString() ?: "") ?: emptyList()
+                val words = try {
+                    runBlocking { repository.suggest(constraint?.toString() ?: "") }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not read suggestions", e)
+                    emptyList()
+                }
                 return FilterResults().apply { values = words; count = words.size }
             }
 
@@ -410,6 +487,7 @@ class DictionaryFragment : Fragment(), LanguageManager.OnLanguageChangeListener,
 
     private companion object {
         const val TAG = "DictionaryFragment"
+        const val PREF_KANNADA_TYPING = "kannada_typing"
         const val STATE_PAGES = "dictionary_pages"
         const val HOME = ""
         const val MAX_RESULTS = 30

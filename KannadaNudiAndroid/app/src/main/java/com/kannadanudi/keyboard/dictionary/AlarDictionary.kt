@@ -23,7 +23,7 @@ class AlarDictionary(private val read: (String) -> String?) {
     private val starts: List<String> = JSONObject(read("index.json") ?: "{\"kn\":[]}").getJSONArray("kn")
         .let { a -> List(a.length()) { a.getString(it) } }
 
-    private val knFiles = lru<Int, List<AlarEntry>>(4)
+    private val knFiles = lru<Int, List<AlarEntry>>(8)
     private val shards = lru<String, JSONObject>(12)
 
     /** Kannada word -> entries: exact, spacing variants, prefix, then near spellings. */
@@ -110,6 +110,57 @@ class AlarDictionary(private val read: (String) -> String?) {
         }
     }
 
+    /**
+     * Autocomplete: headwords that start with a Kannada query. A final virama ("ನೀರ್" on the way
+     * to ನೀರು) is ignored.
+     */
+    fun suggestKannada(query: String, limit: Int = 8): List<String> {
+        val n = normKn(query)
+        val stem = n.trimEnd(VIRAMA)
+        if (stem.isEmpty()) return emptyList()
+        return rowsAround(stem).filter { it.word.startsWith(stem) }
+            .map { it.word to if (it.word == n || it.word == stem) -100.0 else rarity(it) }
+            .commonest(limit)
+    }
+
+    /** Autocomplete: English words used in definitions, the most used first. */
+    fun suggestEnglish(query: String, limit: Int = 8): List<String> {
+        val n = normEn(query)
+        if (n.length < 2 || ' ' in n) return emptyList()
+        val shard = shard("en/${n.take(2)}.json")
+        return shard.keys().asSequence().filter { it.startsWith(n) && '-' !in it }
+            .map { it to shard.getJSONArray(it).length() }
+            .sortedWith(compareBy({ it.first != n }, { -it.second }, { it.first.length }, { it.first }))
+            .take(limit).map { it.first }.toList()
+    }
+
+    /** Autocomplete: Kannada words whose pronunciation starts with the query ("man" -> ಮನೆ). */
+    fun suggestSounds(query: String, limit: Int = 4): List<String> {
+        val n = DictionaryText.normPhone(query)
+        if (n.length !in 3..30) return emptyList()
+        val shard = shard("ph/${n.take(2)}.json")
+        val words = { key: String, max: Int ->
+            shard.optJSONArray(key)?.let { a -> List(min(max, a.length())) { a.getString(it) } } ?: emptyList()
+        }
+        val exact = words(n, Int.MAX_VALUE).toSet()
+        val near = shard.keys().asSequence().filter { it != n && it.startsWith(n) }
+            .sortedWith(compareBy({ it.length }, { it })).take(12).toList()
+        return (exact + near.flatMap { words(it, 2) })
+            .flatMap { w -> rowsAround(w).filter { it.word == w } }
+            .map { it.word to rarity(it) - (if (it.word in exact) 1 else 0) }
+            .commonest(limit)
+    }
+
+    /**
+     * Lower for everyday words: short ones with many meanings. Old Kannada forms (with ಱ or ೞ, or
+     * ending in a virama) rank below their modern spellings.
+     */
+    private fun rarity(e: AlarEntry): Double =
+        e.word.length - min(8, e.definitions.size) / 2.0 + (if (OLD_KANNADA.containsMatchIn(e.word)) 3 else 0)
+
+    private fun List<Pair<String, Double>>.commonest(limit: Int): List<String> =
+        sortedWith(compareBy({ it.second }, { it.first.length })).map { it.first }.distinct().take(limit)
+
     /** Keys of [shard] that start with [w] (distance [PREFIX]) or are within [max] edits of it. */
     private fun nearest(shard: JSONObject, w: String, max: Int, limit: Int): List<Pair<String, Double>> =
         shard.keys().asSequence().filter { it != w }
@@ -142,11 +193,13 @@ class AlarDictionary(private val read: (String) -> String?) {
 
     private companion object {
         const val PREFIX = 0.5
+        const val VIRAMA = '\u0CCD'
+        val OLD_KANNADA = Regex("[ಱೞ]|\u0CCD$")
         val STOP = ("a an the of to in on at by for with from as or and but not no is are was were be " +
                 "it its this that").split(' ').toSet()
 
-        fun <K, V> lru(size: Int): MutableMap<K, V> = object : LinkedHashMap<K, V>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = this.size > size
+        fun <K, V> lru(capacity: Int): MutableMap<K, V> = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > capacity
         }
     }
 }
