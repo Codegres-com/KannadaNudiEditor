@@ -158,7 +158,7 @@ dictionary = {
     "lead": f"Search {ALAR_ROUND} Kannada words with English meanings (Alar, by V. Krishna) and {COUNT:,} English biology terms with Kannada meanings (Kannada Biology Dictionary, by Dr. S. N. Hegade). Type in English or Kannada – spelling mistakes are fine. Free, with no sign-up.",
     "app": "English Kannada Dictionary and Thesaurus",
     "hero_cta": "",
-    "scripts": ["/js/nudiTypeBox.js", "/js/dictionary.js"],
+    "scripts": ["/js/nudiTypeBox.js", "/js/kannadaMorph.js", "/js/dictionary.js"],
     "ld": [{"@type": "DefinedTermSet", "name": "Kannada Biology Dictionary – " + SOURCE["title"],
             "alternateName": SOURCE["title_kn"], "inLanguage": ["en", "kn"],
             "author": {"@type": "Person", "name": SOURCE["author"]}, "url": "https://nudiweb.com/dictionary/"},

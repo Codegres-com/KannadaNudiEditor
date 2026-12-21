@@ -350,7 +350,27 @@
             return parts.filter(Boolean).flat();
         }
 
-        // Kannada word -> Alar entries: exact, spacing variants, prefix, then near spellings.
+        // Inflected word -> its headwords, using the suffix rules in kannadaMorph.js:
+        // ಮನೆಯಲ್ಲಿ -> ಮನೆ, with how the word was formed in `from`.
+        const morph = typeof window !== 'undefined' ? window.KannadaMorph
+            : typeof require === 'function' ? require('./kannadaMorph.js') : null;
+        async function inflected(n, limit = 3) {
+            if (!morph || n.includes(' ')) return [];
+            const isVerb = defs => defs.some(([t]) => t === 'v.');
+            const isNoun = defs => defs.some(([t]) => /^(n|adj|adv|pron)\.$/.test(t));
+            const cands = morph.analyse(n);
+            const rows = new Map((await rowsFor([...new Set(cands.map(c => c.word))])).map(r => [r[0], r]));
+            const out = [];
+            for (const c of cands) {
+                const r = rows.get(c.word);
+                if (!r || !(c.pos === 'v' ? isVerb(r[2]) : isNoun(r[2])) || out.some(x => x.kn === c.word)) continue;
+                out.push({ score: 80 - out.length, kn: r[0], phone: r[1], defs: r[2], from: { word: n, suffix: c.suffix, label: c.label } });
+                if (out.length === limit) break;
+            }
+            return out;
+        }
+
+        // Kannada word -> Alar entries: exact, spacing variants, inflected forms, prefix, then near spellings.
         async function kannada(q) {
             const n = normKn(q);
             if (!n) return [];
@@ -365,6 +385,12 @@
                 else if (w.startsWith(n)) sc = 60 - Math.min(20, w.length - n.length);
                 else if (L >= 3 && Math.abs([...w].length - L) <= max && levenshtein([...n], [...w], max) <= max) sc = 25;
                 if (sc) out.push({ score: sc, kn: w, phone, defs });
+            }
+            if (!out.some(r => r.score >= 90)) {
+                const forms = await inflected(n);
+                // The word is explained, so near spellings (ಮರನೆಲ್ಲಿ for ಮನೆಯಲ್ಲಿ) are only noise.
+                if (forms.length) return forms.concat(out.filter(r => r.score > 25 && !forms.some(f => f.kn === r.kn))
+                    .sort((a, b) => b.score - a.score || a.kn.length - b.kn.length)).slice(0, 20);
             }
             return out.sort((a, b) => b.score - a.score || a.kn.length - b.kn.length).slice(0, 20);
         }
@@ -635,6 +661,7 @@
                 h('a', { class: 'dict-icon', href: 'https://alar.ink/dictionary/kannada/english/' + encodeURIComponent(r.kn),
                     rel: 'noopener', title: 'Open on alar.ink', 'aria-label': 'Open ' + r.kn + ' on alar.ink' }, '↗')),
             r.phone ? h('p', { class: 'dict-pron' }, h('span', { 'aria-hidden': 'true' }, '♪ '), r.phone) : null,
+            r.from ? h('p', { class: 'dict-similar-line' }, h('span', { lang: 'kn' }, `${r.from.word} = ${r.kn} + ${r.from.suffix}`), ` (${r.from.label})`) : null,
             h('ol', { class: 'dict-defs' }, r.defs.slice(0, 12).map(([type, d]) => h('li', {},
                 type ? h('span', { class: 'dict-type' }, type + ' ') : null, linkKannada(d)))),
             r.defs.length > 12 ? h('p', { class: 'dict-more' }, h('a', { href: 'https://alar.ink/dictionary/kannada/english/' + encodeURIComponent(r.kn), rel: 'noopener' },
@@ -730,7 +757,7 @@
             else general.append(alarEnglishList(rows));
             // General dictionary first for a Kannada headword it has, or when the science
             // dictionary has no English headword for the query.
-            if (science && (kn ? rows[0].score >= 90 : hits[0].score < 100)) {
+            if (science && (kn ? rows[0].score >= 90 || rows[0].from : hits[0].score < 100)) {
                 const sound = results.querySelector('.dict-sound');   // ಮನೆ for “mane” stays on top
                 if (sound) sound.after(general); else results.prepend(general);
             }
@@ -742,6 +769,8 @@
             status.replaceChildren(h('span', {}, 'No entry found for “', h('strong', { lang: kn ? 'kn' : null }, q), '”.'));
             if (sim.length) results.append(h('nav', { class: 'dict-similar', 'aria-label': 'Similar words' },
                 h('h2', {}, 'Did you mean?'), h('ul', { class: 'chips', lang: kn ? 'kn' : null }, sim.map(w => h('li', {}, searchLink(w))))));
+        } else if (kn && rows && rows.length && rows[0].from) {
+            status.replaceChildren(h('span', { lang: 'kn' }, q), ' is a form of ', h('strong', { lang: 'kn' }, rows[0].kn), '.');
         } else if (hits.length && hits[0].score < 30 && !(rows && rows.length && (!kn || rows[0].score >= 90))) {
             status.replaceChildren(h('span', {}, 'No exact match for “', h('strong', { lang: kn ? 'kn' : null }, q), '” – showing the closest matches in words and meanings.'));
         } else {

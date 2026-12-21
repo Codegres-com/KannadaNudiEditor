@@ -214,6 +214,18 @@ struct OnboardingView: View {
                     .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
                     .padding(.horizontal, 20)
                     .padding(.top, 72)
+                    .padding(.bottom, 16)
+
+                    // Sources of the suggestion word list; keep in step with scripts/wordlist/CREDITS.md
+                    Link(destination: URL(string: "https://github.com/Codegres-com/KannadaNudiEditor/blob/main/scripts/wordlist/CREDITS.md")!) {
+                        Text(langManager.getString(english: "Suggested words from ", kannada: "ಪದಗಳ ಮೂಲ: ")
+                            + "Alar by V. Krishna (ODbL), Kannada Wikipedia (CC BY-SA 4.0), Wikidata (CC0), © OpenStreetMap contributors (ODbL), Unicode Unilex and the Kannada Hunspell dictionary.")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white)
+                            .underline()
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 28)
                     .padding(.bottom, 40)
                 }
             }

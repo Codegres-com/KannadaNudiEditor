@@ -14,7 +14,7 @@
 		3D0EB157EAF7465B80F33CC9 /* KannadaKeyboard/UI/KeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E36951E3AC47EFB0359255 /* KannadaKeyboard/UI/KeyButton.swift */; };
 		4D99561B87604B949EAE5E35 /* KannadaNudi/ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3704754B0D394502A8695B44 /* KannadaNudi/ContentView.swift */; };
 		52FC443C8963972827222BAF /* Pods_KannadaNudi.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 616DC427EAB74144CAD29018 /* Pods_KannadaNudi.framework */; };
-		62532FBE6F9E48A1974EDCB6 /* KannadaKeyboard/Logic/Trie.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/Trie.swift */; };
+		62532FBE6F9E48A1974EDCB6 /* KannadaKeyboard/Logic/WordIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/WordIndex.swift */; };
 		6EABF38E9991400F8DE57016 /* KannadaKeyboard/UI/CandidatesRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31789E9ECE746A7AD472ED5 /* KannadaKeyboard/UI/CandidatesRow.swift */; };
 		7D03BA3A5E0B4903AE459048 /* KannadaKeyboard/Logic/DictionaryLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454F75A4FF244CE1B9A61253 /* KannadaKeyboard/Logic/DictionaryLoader.swift */; };
 		9EBA9897141241ABBFECE2B7 /* KannadaKeyboard.appex in CopyFiles */ = {isa = PBXBuildFile; fileRef = 542D8E36691240968B82E4FE /* KannadaKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -28,7 +28,7 @@
 		CACA00020000000000000009 /* KannadaNudi/Logic/SpeechManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACA00010000000000000009 /* KannadaNudi/Logic/SpeechManager.swift */; };
 		CACA00020000000000000101 /* KannadaKeyboard/Logic/DictionaryLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454F75A4FF244CE1B9A61253 /* KannadaKeyboard/Logic/DictionaryLoader.swift */; };
 		CACA00020000000000000102 /* KannadaKeyboard/Logic/TransliterationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 513B131EBBB141978A833C36 /* KannadaKeyboard/Logic/TransliterationEngine.swift */; };
-		CACA00020000000000000103 /* KannadaKeyboard/Logic/Trie.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/Trie.swift */; };
+		CACA00020000000000000103 /* KannadaKeyboard/Logic/WordIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/WordIndex.swift */; };
 		CACA00020000000000000104 /* KannadaKeyboard/UI/CandidatesRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31789E9ECE746A7AD472ED5 /* KannadaKeyboard/UI/CandidatesRow.swift */; };
 		CACA00020000000000000105 /* KannadaKeyboard/UI/KeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E36951E3AC47EFB0359255 /* KannadaKeyboard/UI/KeyButton.swift */; };
 		CACA00020000000000000106 /* KannadaKeyboard/UI/KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 032E6FA0479949B7A6AAFC20 /* KannadaKeyboard/UI/KeyboardView.swift */; };
@@ -87,7 +87,7 @@
 		70FF1FEAEDAACD2D9A9523BB /* Pods-KannadaNudi.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-KannadaNudi.release.xcconfig"; path = "Target Support Files/Pods-KannadaNudi/Pods-KannadaNudi.release.xcconfig"; sourceTree = "<group>"; };
 		710DDB09D69D4AD1893F6A97 /* KannadaKeyboard/UI/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaKeyboard/UI/Theme.swift; sourceTree = "<group>"; };
 		912654DDB9E74EAE8C722383 /* KannadaKeyboard/KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaKeyboard/KeyboardViewController.swift; sourceTree = "<group>"; };
-		ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/Trie.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaKeyboard/Logic/Trie.swift; sourceTree = "<group>"; };
+		ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/WordIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaKeyboard/Logic/WordIndex.swift; sourceTree = "<group>"; };
 		BE0DD0988CEB45779F229A00 /* KannadaNudi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KannadaNudi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C31789E9ECE746A7AD472ED5 /* KannadaKeyboard/UI/CandidatesRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaKeyboard/UI/CandidatesRow.swift; sourceTree = "<group>"; };
 		CACA00010000000000000001 /* KannadaNudi/Logic/LanguageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KannadaNudi/Logic/LanguageManager.swift; sourceTree = "<group>"; };
@@ -169,7 +169,7 @@
 			children = (
 				454F75A4FF244CE1B9A61253 /* KannadaKeyboard/Logic/DictionaryLoader.swift */,
 				513B131EBBB141978A833C36 /* KannadaKeyboard/Logic/TransliterationEngine.swift */,
-				ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/Trie.swift */,
+				ABBB6756876F4648863BA715 /* KannadaKeyboard/Logic/WordIndex.swift */,
 			);
 			name = Logic;
 			sourceTree = "<group>";
@@ -366,7 +366,7 @@
 				0C86AB8A4F584E85AB121E60 /* KannadaKeyboard/KeyboardViewController.swift in Sources */,
 				7D03BA3A5E0B4903AE459048 /* KannadaKeyboard/Logic/DictionaryLoader.swift in Sources */,
 				A41930290E8941E5BD4E85E0 /* KannadaKeyboard/Logic/TransliterationEngine.swift in Sources */,
-				62532FBE6F9E48A1974EDCB6 /* KannadaKeyboard/Logic/Trie.swift in Sources */,
+				62532FBE6F9E48A1974EDCB6 /* KannadaKeyboard/Logic/WordIndex.swift in Sources */,
 				6EABF38E9991400F8DE57016 /* KannadaKeyboard/UI/CandidatesRow.swift in Sources */,
 				3D0EB157EAF7465B80F33CC9 /* KannadaKeyboard/UI/KeyButton.swift in Sources */,
 				07BA1F77C5EC4CE39CCEDE10 /* KannadaKeyboard/UI/KeyboardView.swift in Sources */,
@@ -388,7 +388,7 @@
 				CACA00020000000000000007 /* KannadaNudi/UI/KeyboardPreviewView.swift in Sources */,
 				CACA00020000000000000101 /* KannadaKeyboard/Logic/DictionaryLoader.swift in Sources */,
 				CACA00020000000000000102 /* KannadaKeyboard/Logic/TransliterationEngine.swift in Sources */,
-				CACA00020000000000000103 /* KannadaKeyboard/Logic/Trie.swift in Sources */,
+				CACA00020000000000000103 /* KannadaKeyboard/Logic/WordIndex.swift in Sources */,
 				CACA00020000000000000104 /* KannadaKeyboard/UI/CandidatesRow.swift in Sources */,
 				CACA00020000000000000105 /* KannadaKeyboard/UI/KeyButton.swift in Sources */,
 				CACA00020000000000000106 /* KannadaKeyboard/UI/KeyboardView.swift in Sources */,

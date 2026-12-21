@@ -57,6 +57,12 @@ Let's build something amazing together!
 
 ---
 
+## 📚 Word List Credits
+
+Keyboard suggestions use words from [Alar](https://alar.ink) by V. Krishna (ODbL), [Kannada Wikipedia](https://kn.wikipedia.org) (CC BY-SA 4.0), [Wikidata](https://www.wikidata.org) (CC0), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), [Unicode Unilex](https://github.com/unicode-org/unilex) and the Kannada Hunspell dictionary. See [full credits and licences](scripts/wordlist/CREDITS.md).
+
+---
+
 ## 🛠 Contributing
 
 We welcome contributions to improve Kannada Nudi Editor.

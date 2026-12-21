@@ -27,7 +27,7 @@ from build_alar import norm_phone  # noqa: E402
 
 ALAR_DIR = Path(__file__).resolve().parents[2] / "KannadaNudiWeb" / "wwwroot" / "dictionary" / "alar"
 SCIENCE = {e[0].lower(): e for e in ENTRIES}
-SCRIPTS = ["/js/nudiTypeBox.js", "/js/dictionary.js"]
+SCRIPTS = ["/js/nudiTypeBox.js", "/js/kannadaMorph.js", "/js/dictionary.js"]
 
 
 # ---------------------------------------------------------------------------------- data access

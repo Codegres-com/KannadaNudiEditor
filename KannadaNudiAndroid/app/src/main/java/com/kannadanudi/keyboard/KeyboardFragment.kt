@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.text.method.LinkMovementMethod
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -14,6 +15,7 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.text.HtmlCompat
 import androidx.fragment.app.Fragment
 
 class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
@@ -27,6 +29,7 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
     private lateinit var tvMicTitle: TextView
     private lateinit var tvMicStatus: TextView
     private lateinit var btnGrantMic: Button
+    private lateinit var tvWordCredits: TextView
 
     private val requestMicPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -52,6 +55,8 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
         tvMicTitle = view.findViewById(R.id.tvMicTitle)
         tvMicStatus = view.findViewById(R.id.tvMicStatus)
         btnGrantMic = view.findViewById(R.id.btnGrantMic)
+        tvWordCredits = view.findViewById(R.id.tvWordCredits)
+        tvWordCredits.movementMethod = LinkMovementMethod.getInstance()
 
         btnGrantMic.setOnClickListener {
             requestMicPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -99,6 +104,11 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
             "Switch Input method here to Kannada Nudi Keyboard"
 
         tvMicTitle.text = if (isKn) "ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ" else "Microphone Permission"
+
+        tvWordCredits.text = HtmlCompat.fromHtml(
+            (if (isKn) "ಪದಗಳ ಮೂಲ: " else "Suggested words from ") + WORD_CREDITS,
+            HtmlCompat.FROM_HTML_MODE_COMPACT
+        )
     }
 
     private fun isMicPermissionGranted(): Boolean {
@@ -176,5 +186,15 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
             btnEnable.isEnabled = false
             btnEnable.setOnClickListener(null)
         }
+    }
+
+    private companion object {
+        // Keep in step with scripts/wordlist/CREDITS.md
+        const val WORD_CREDITS = "<a href=\"https://alar.ink\">Alar</a> by V. Krishna (ODbL), " +
+            "<a href=\"https://kn.wikipedia.org\">Kannada Wikipedia</a> (CC BY-SA 4.0), " +
+            "<a href=\"https://www.wikidata.org\">Wikidata</a> (CC0), " +
+            "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a> (ODbL), " +
+            "<a href=\"https://github.com/unicode-org/unilex\">Unicode Unilex</a> and the Kannada Hunspell dictionary. " +
+            "<a href=\"https://github.com/Codegres-com/KannadaNudiEditor/blob/main/scripts/wordlist/CREDITS.md\">Details</a>"
     }
 }
