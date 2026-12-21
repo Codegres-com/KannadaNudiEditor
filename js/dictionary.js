@@ -72,7 +72,24 @@
             for (const p of e.pron) add(byKn, p, e.i);
         }
         const knTerms = [...byKn.keys()].filter(isTerm);
-        return { source: data.source, entries, byKey, byKn, knTerms };
+        // Word-level index for fuzzy search across words *and* meanings:
+        // token -> Map(entry id -> weight of the field it came from).
+        const tokens = new Map();
+        const put = (tok, i, wt) => {
+            if (tok.length < 2) return;
+            let m = tokens.get(tok); if (!m) tokens.set(tok, m = new Map());
+            if (wt > (m.get(i) || 0)) m.set(i, wt);
+        };
+        for (const e of entries) {
+            for (const t of e.key.split(' ')) put(t, e.i, 3);                       // headword
+            for (const a of e.aliases) for (const t of normEn(a).split(' ')) put(t, e.i, 2);
+            for (const t of e.text.split(' ')) put(t, e.i, 1);                      // definition
+            for (const k of e.kn.concat(e.pron)) for (const t of k.split(' ')) put(t, e.i, 2); // meanings
+        }
+        // Bucket the vocabulary by length so fuzzy lookups only compare plausible words.
+        const byLen = new Map();
+        for (const t of tokens.keys()) { const L = [...t].length; if (!byLen.has(L)) byLen.set(L, []); byLen.get(L).push(t); }
+        return { source: data.source, entries, byKey, byKn, knTerms, tokens, byLen };
     }
 
     // ------------------------------------------------------------------ search
@@ -100,11 +117,15 @@
         if (!n) return [];
         const best = new Map();
         const bump = (i, s) => { if (s > (best.get(i) || 0)) best.set(i, s); };
+        // Kannada compounds are written both joined and spaced (ಬಿಳಿರಕ್ತಕಣ / ಬಿಳಿ ರಕ್ತ ಕಣ).
+        const joined = n.replace(/ /g, '');
         for (const [term, ids] of ix.byKn) {
             let s = 0;
+            const tj = term.replace(/ /g, '');
             if (term === n) s = 100;
-            else if (term.startsWith(n)) s = 60 - Math.min(20, term.length - n.length);
-            else if (n.length > 1 && term.includes(n)) s = 30;
+            else if (tj === joined) s = 90;
+            else if (term.startsWith(n) || tj.startsWith(joined)) s = 60 - Math.min(20, term.length - n.length);
+            else if (n.length > 1 && (term.includes(n) || tj.includes(joined))) s = 30;
             if (s) for (const i of ids) bump(i, s);
         }
         return rank([...best].map(([i, s]) => [s, ix.entries[i]]));
@@ -115,8 +136,64 @@
             .map(([s, e]) => ({ score: s, entry: e }));
     }
 
+    // Vocabulary words close to one query word: exact (0), prefix (0.5) or within the edit budget.
+    function fuzzyTokens(ix, w) {
+        const chars = [...w];
+        const L = chars.length;
+        const max = L >= 7 ? 2 : L >= 4 ? 1 : 0;
+        const out = [];
+        for (let len = L - max; len <= L + max + 6; len++) {
+            for (const t of ix.byLen.get(len) || []) {
+                if (t === w) { out.push([t, 0]); continue; }
+                if (L >= 3 && t.startsWith(w)) { out.push([t, 0.5]); continue; }
+                // Kannada: a word inside a compound (ರಕ್ತ in ಬಿಳಿರಕ್ತಕಣಗಳ).
+                if (L >= 3 && KN.test(w) && t.includes(w)) { out.push([t, 1]); continue; }
+                if (max && Math.abs(len - L) <= max) {
+                    const d = levenshtein([...w], [...t], max);
+                    if (d <= max) out.push([t, d]);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Fuzzy search over headwords, definitions and Kannada meanings. Entries matching every
+    // query word win; if none do, those matching the most words are returned. Exact and
+    // headword matches rank above typo matches.
+    function searchFuzzy(ix, q) {
+        const words = (isKannada(q) ? normKn(q) : normEn(q)).split(' ').filter(w => w.length >= 2);
+        if (!words.length) return [];
+        const total = new Map();   // entry id -> [score, words matched]
+        for (const w of words) {
+            const per = new Map();
+            for (const [t, d] of fuzzyTokens(ix, w)) {
+                const closeness = d === 0 ? 1 : d === 0.5 ? 0.7 : d === 1 ? 0.55 : 0.35;
+                for (const [i, wt] of ix.tokens.get(t)) {
+                    const sc = wt * closeness;
+                    if (sc > (per.get(i) || 0)) per.set(i, sc);
+                }
+            }
+            for (const [i, sc] of per) {
+                const cur = total.get(i) || [0, 0];
+                total.set(i, [cur[0] + sc, cur[1] + 1]);
+            }
+        }
+        let most = 0;
+        for (const [, [, m]] of total) if (m > most) most = m;
+        if (!most) return [];
+        // Map onto the 0–100 scale below exact headword matches (max ≈ 45).
+        const out = [];
+        for (const [i, [sc, m]] of total) {
+            if (m === most) out.push([Math.round(15 * sc / words.length * (most / words.length)), ix.entries[i]]);
+        }
+        return out;
+    }
+
     function search(ix, q) {
-        return isKannada(q) ? searchKannada(ix, q) : searchEnglish(ix, q);
+        const exact = isKannada(q) ? searchKannada(ix, q) : searchEnglish(ix, q);
+        const best = new Map(exact.map(r => [r.entry.i, r.score]));
+        for (const [s, e] of searchFuzzy(ix, q)) if (!best.has(e.i) || best.get(e.i) < s) best.set(e.i, s);
+        return rank([...best].map(([i, s]) => [s, ix.entries[i]]));
     }
 
     function similar(ix, q, limit = 10) {
@@ -150,7 +227,7 @@
         const n = normEn(q);
         const out = [];
         for (const e of ix.entries) if (e.key.startsWith(n)) { out.push(e.w); if (out.length >= limit) break; }
-        return out;
+        return out.length ? out : similar(ix, q, limit);
     }
 
     // ------------------------------------------------------------------ thesaurus
@@ -165,8 +242,13 @@
         }
         english.delete(e.w);
         const counts = new Map();
-        for (const t of terms) {
-            for (const i of ix.byKn.get(normKn(t)) || []) if (i !== e.i) counts.set(i, (counts.get(i) || 0) + 1);
+        const add = (i, w) => { if (i !== e.i) counts.set(i, (counts.get(i) || 0) + w); };
+        const own = new Set(terms.map(normKn));
+        for (const t of own) for (const i of ix.byKn.get(t) || []) add(i, 1);
+        // Inflected / compound forms count half: ಪಕ್ಷಿ → ಪಕ್ಷಿಗಳು, ಪಕ್ಷಿಧಾಮ.
+        for (const [k, ids] of ix.byKn) {
+            if (own.has(k)) continue;
+            for (const t of own) if (t.length >= 3 && k.startsWith(t)) { for (const i of ids) add(i, 0.5); break; }
         }
         const related = [...counts].sort((a, b) => b[1] - a[1] || ix.entries[a[0]].w.length - ix.entries[b[0]].w.length)
             .slice(0, 12).map(([i, c]) => ({ entry: ix.entries[i], shared: c }));
@@ -188,7 +270,109 @@
         return { word: q.trim(), english, synonyms };
     }
 
-    const api = { build, search, searchEnglish, searchKannada, similar, suggest, thesaurusFor, thesaurusForKannada, normEn, normKn, slugOf, letterOf };
+    // ------------------------------------------------------------------ Alar (general dictionary)
+    // Alar, V. Krishna's Kannada–English dictionary (https://alar.ink, data: github.com/alar-dict/data,
+    // ODbL). Built into small files by scripts/dictionary/build_alar.py and fetched on demand:
+    // dictionary/alar/kn/<n>.json (Kannada headwords in sorted ranges) and en/<ab>.json (English
+    // word -> Kannada entries whose definition uses it).
+    const ALAR = '/dictionary/alar/';
+    const STOP = new Set('a an the of to in on at by for with from as or and but not no is are was were be it its this that'.split(' '));
+
+    // English words an Alar entry translates: its short definitions ("a bird.", "to run; to flee").
+    function glosses(defs) {
+        const out = new Set();
+        for (const [, d] of defs) {
+            const clean = d.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(w => !/[^\x00-\x7f]/.test(w)).join(' ');
+            for (let part of clean.split(/[;,:]/)) {
+                part = part.trim().replace(/\.+$/, '').replace(/^(to|a|an|the)\s+/i, '').trim().toLowerCase();
+                if (part && /^[a-z][a-z' -]*$/.test(part) && part.split(' ').length <= 3) out.add(part);
+            }
+        }
+        return [...out].slice(0, 10);
+    }
+
+    function makeAlar(fetchJson) {
+        const cache = new Map();
+        const get = path => {
+            if (!cache.has(path)) cache.set(path, fetchJson(ALAR + path).catch(() => null));
+            return cache.get(path);
+        };
+
+        async function knRows(n) {
+            const idx = await get('index.json');
+            if (!idx) return [];
+            const starts = idx.kn;
+            let lo = 0, hi = starts.length - 1;
+            while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= n) lo = mid; else hi = mid - 1; }
+            const ids = [lo];
+            if (lo + 1 < starts.length && starts[lo + 1].startsWith(n)) ids.push(lo + 1); // prefix runs on
+            const parts = await Promise.all(ids.map(i => get(`kn/${i}.json`)));
+            return parts.filter(Boolean).flat();
+        }
+
+        // Kannada word -> Alar entries: exact, spacing variants, prefix, then near spellings.
+        async function kannada(q) {
+            const n = normKn(q);
+            if (!n) return [];
+            const joined = n.replace(/ /g, '');
+            const L = [...n].length;
+            const max = L >= 5 ? 2 : 1;
+            const out = [];
+            for (const [w, phone, defs] of await knRows(n)) {
+                let sc = 0;
+                if (w === n) sc = 100;
+                else if (w.replace(/ /g, '') === joined) sc = 90;
+                else if (w.startsWith(n)) sc = 60 - Math.min(20, w.length - n.length);
+                else if (L >= 3 && Math.abs([...w].length - L) <= max && levenshtein([...n], [...w], max) <= max) sc = 25;
+                if (sc) out.push({ score: sc, kn: w, phone, defs });
+            }
+            return out.sort((a, b) => b.score - a.score || a.kn.length - b.kn.length).slice(0, 20);
+        }
+
+        // English word(s) -> Kannada words whose Alar definition uses them; typos fall back to
+        // the closest English words in the same file.
+        async function english(q, limit = 24) {
+            const words = normEn(q).split(' ').filter(w => w.length > 2 && !STOP.has(w)).slice(0, 4);
+            if (!words.length) return [];
+            const best = new Map();
+            const shards = await Promise.all(words.map(w => get(`en/${w.slice(0, 2)}.json`)));
+            words.forEach((w, wi) => {
+                const shard = shards[wi] || {};
+                let lists;
+                lists = shard[w] ? [[w, shard[w], 1]] : [];
+                // No entry, or only a few (the source has typos too): add the nearest spellings.
+                if (lists.length === 0 || shard[w].length < 4) {
+                    const max = w.length >= 7 ? 2 : 1;
+                    lists = lists.concat(Object.keys(shard).filter(k => k !== w)
+                        .map(k => [k, k.startsWith(w) ? 0.5 : levenshtein(w, k, max)])
+                        .filter(([, d]) => d <= max)
+                        .sort((a, b) => a[1] - b[1] || a[0].length - b[0].length).slice(0, 3)
+                        .map(([k, d]) => [k, shard[k], d === 0.5 ? 0.7 : d === 1 ? 0.55 : 0.35]));
+                }
+                for (const [k, items, wt] of lists) items.forEach(([kn, def], i) => {
+                    const sc = (60 - i * 3) * wt;
+                    const cur = best.get(kn);
+                    if (!cur) best.set(kn, { score: sc, kn, def, word: k, hits: new Set([wi]) });
+                    else { cur.score += sc; cur.hits.add(wi); }
+                });
+            });
+            return [...best.values()].sort((a, b) => b.hits.size - a.hits.size || b.score - a.score).slice(0, limit);
+        }
+
+        // Kannada synonyms of an Alar entry: other Kannada words given for the same English glosses.
+        async function synonyms(entry) {
+            const g = glosses(entry.defs).filter(x => !x.includes(' ')).slice(0, 4);
+            const counts = new Map();
+            for (const w of g) for (const r of await english(w, 12)) {
+                if (r.kn !== entry.kn) counts.set(r.kn, (counts.get(r.kn) || 0) + r.score);
+            }
+            return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([kn]) => kn);
+        }
+
+        return { kannada, english, synonyms, glosses };
+    }
+
+    const api = { build, search, searchFuzzy, makeAlar, glosses, searchEnglish, searchKannada, similar, suggest, thesaurusFor, thesaurusForKannada, normEn, normKn, slugOf, letterOf };
     if (typeof document === 'undefined') {
         if (typeof module !== 'undefined') module.exports = api;
         return;
@@ -204,7 +388,7 @@
             else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
             else el.setAttribute(k, v === true ? '' : v);
         }
-        for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+        for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
         return el;
     };
 
@@ -305,7 +489,7 @@
                 h('ul', { class: 'dict-related' }, t.related.map(({ entry, shared }) => h('li', {},
                     searchLink(entry.w), ' ',
                     h('span', { class: 'muted', lang: 'kn' }, entry.senses[0].k.filter(isTerm).slice(0, 3).join(', ')),
-                    shared > 1 ? h('span', { class: 'dict-shared', title: shared + ' shared Kannada words' }, ' ×' + shared) : null)))] : null);
+                    shared >= 2 ? h('span', { class: 'dict-shared', title: 'Shares ' + Math.floor(shared) + ' Kannada words' }, ' ×' + Math.floor(shared)) : null)))] : null);
     }
 
     function renderThesKannada(q) {
@@ -319,7 +503,46 @@
                 h('ul', { class: 'chips', lang: 'kn' }, t.synonyms.map(w => h('li', {}, searchLink(w))))] : null);
     }
 
-    function show(q, { push = true } = {}) {
+    // ---------------------------------------------------------------- Alar UI
+    const alar = makeAlar(url => fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }));
+    const SRC_SCIENCE = () => h('p', { class: 'dict-src' }, 'Biology & zoology terms from ',
+        h('cite', {}, 'Kannada Biology Dictionary'), ' by Dr. S. N. Hegade (', h('span', { lang: 'kn' }, 'ಡಾ. ಎಸ್. ಎನ್. ಹೆಗಡೆ'), ')');
+    const SRC_ALAR = () => h('p', { class: 'dict-src' }, 'From ', h('a', { href: 'https://alar.ink', rel: 'noopener' }, 'Alar'),
+        ', V. Krishna’s Kannada–English dictionary (', h('a', { href: 'https://github.com/alar-dict/data', rel: 'noopener' }, 'data'),
+        ', ', h('a', { href: 'https://opendatacommons.org/licenses/odbl/1-0/', rel: 'noopener license' }, 'ODbL'), ')');
+
+    function alarCard(r) {
+        return h('article', { class: 'dict-entry dict-alar' },
+            h('header', {},
+                h('h3', { lang: 'kn' }, searchLink(r.kn, r.kn, 'dict-hw')),
+                speakBtn(r.kn, 'kn'),
+                h('a', { class: 'dict-icon', href: 'https://alar.ink/dictionary/kannada/english/' + encodeURIComponent(r.kn),
+                    rel: 'noopener', title: 'Open on alar.ink', 'aria-label': 'Open ' + r.kn + ' on alar.ink' }, '↗')),
+            r.phone ? h('p', { class: 'dict-pron' }, h('span', { 'aria-hidden': 'true' }, '♪ '), r.phone) : null,
+            h('ol', { class: 'dict-defs' }, r.defs.slice(0, 12).map(([type, d]) => h('li', {},
+                type ? h('span', { class: 'dict-type' }, type + ' ') : null, linkKannada(d)))),
+            r.defs.length > 12 ? h('p', { class: 'dict-more' }, h('a', { href: 'https://alar.ink/dictionary/kannada/english/' + encodeURIComponent(r.kn), rel: 'noopener' },
+                `${r.defs.length - 12} more meanings on alar.ink`)) : null);
+    }
+
+    // Kannada words inside Alar definitions ("= ಮನೆ - 2.") become search links.
+    function linkKannada(text) {
+        return text.split(/([\u0C80-\u0CFF][\u0C80-\u0CFF\u200c\u200d]*)/).map((part, i) => i % 2 ? searchLink(part) : part);
+    }
+
+    function alarEnglishList(rows) {
+        return h('ul', { class: 'dict-alar-list' }, rows.map(r => h('li', {},
+            h('span', { class: 'dict-alar-kn', lang: 'kn' }, searchLink(r.kn)), ' ',
+            h('span', { class: 'dict-alar-def' }, linkKannada(r.def)))));
+    }
+
+    function chipsSection(title, words, lang) {
+        if (!words.length) return null;
+        return [h('h3', {}, title), h('ul', { class: 'chips', lang }, words.map(w => h('li', {}, searchLink(w))))];
+    }
+
+    let showToken = 0;
+    async function show(q, { push = true } = {}) {
         q = q.trim();
         hideSuggest();
         if (push) {
@@ -330,27 +553,83 @@
         results.replaceChildren();
         thes.replaceChildren();
         thes.hidden = true;
+        const token = ++showToken;
         if (!q) { home.hidden = false; status.textContent = ''; return; }
         home.hidden = true;
-        const hits = search(ix, q);
         const kn = isKannada(q);
-        if (!hits.length) {
+        const hits = search(ix, q);
+        const shown = hits.slice(0, MAX_RESULTS);
+
+        // 1. Science dictionary (Dr. S. N. Hegade) – already in memory.
+        const science = shown.length ? h('section', { class: 'dict-group' },
+            h('h2', { class: 'dict-group-title' }, 'Science dictionary ', h('span', { lang: 'kn' }, '(ವಿಜ್ಞಾನ ಪದಕೋಶ)'),
+                h('span', { class: 'dict-count' }, ` ${hits.length}`)),
+            SRC_SCIENCE(),
+            !kn && hits[0].score < 100 && hits[0].score >= 30 ? (() => {
+                const sim = similar(ix, q, 6).filter(w => !shown.slice(0, 6).some(r => r.entry.w === w));
+                return sim.length ? h('p', { class: 'dict-similar-line' }, 'Similar: ', sim.map((w, i) => [i ? ', ' : '', searchLink(w)])) : null;
+            })() : null,
+            shown.map(r => entryCard(r.entry, kn ? q : ''))) : null;
+        const general = h('section', { class: 'dict-group' },
+            h('h2', { class: 'dict-group-title' }, 'General dictionary ', h('span', { lang: 'kn' }, '(ಸಾಮಾನ್ಯ ನಿಘಂಟು)')),
+            SRC_ALAR(), h('p', { class: 'dict-loading' }, 'Searching Alar…'));
+        if (science) results.append(science);
+        results.append(general);
+
+        const panel = h('div', {});
+        // Thesaurus from the science dictionary only for an exact word, never a partial match.
+        const exactEntry = shown.length && shown[0].score >= 90 ? shown[0].entry : null;
+        const zooThes = kn ? renderThesKannada(q) : exactEntry ? renderThesEnglish(exactEntry) : null;
+        if (zooThes) { panel.append(zooThes); thes.append(panel); thes.hidden = false; }
+        status.textContent = 'Searching…';
+
+        // 2. General dictionary (Alar) – fetched in small files.
+        let rows = [];
+        try { rows = kn ? await alar.kannada(q) : await alar.english(q); } catch { rows = null; }
+        if (token !== showToken) return;
+        general.querySelector('.dict-loading').remove();
+        if (rows === null) general.append(h('p', { class: 'dict-loading' }, 'The general dictionary could not be loaded. Check your connection.'));
+        else if (!rows.length) general.remove();
+        else {
+            general.querySelector('.dict-group-title').append(h('span', { class: 'dict-count' }, ` ${rows.length}`));
+            if (kn) general.append(...rows.slice(0, 12).map(alarCard));
+            else general.append(alarEnglishList(rows));
+            // General dictionary first for a Kannada headword it has, or when the science
+            // dictionary has no English headword for the query.
+            if (science && (kn ? rows[0].score >= 90 : hits[0].score < 100)) results.prepend(general);
+        }
+
+        const total = hits.length + (rows ? rows.length : 0);
+        if (!total) {
             const sim = similar(ix, q);
             status.replaceChildren(h('span', {}, 'No entry found for “', h('strong', { lang: kn ? 'kn' : null }, q), '”.'));
             if (sim.length) results.append(h('nav', { class: 'dict-similar', 'aria-label': 'Similar words' },
                 h('h2', {}, 'Did you mean?'), h('ul', { class: 'chips', lang: kn ? 'kn' : null }, sim.map(w => h('li', {}, searchLink(w))))));
-            return;
+        } else if (hits.length && hits[0].score < 30 && !(rows && rows.length && (!kn || rows[0].score >= 90))) {
+            status.replaceChildren(h('span', {}, 'No exact match for “', h('strong', { lang: kn ? 'kn' : null }, q), '” – showing the closest matches in words and meanings.'));
+        } else {
+            status.textContent = `${hits.length} science ${hits.length === 1 ? 'entry' : 'entries'} · ${rows ? rows.length : 0} general dictionary ${rows && rows.length === 1 ? 'entry' : 'entries'}.`;
         }
-        const shown = hits.slice(0, MAX_RESULTS);
-        status.textContent = hits.length > MAX_RESULTS
-            ? `${hits.length} entries found – showing the best ${MAX_RESULTS}.`
-            : `${hits.length} ${hits.length === 1 ? 'entry' : 'entries'} found.`;
-        results.append(...shown.map(r => entryCard(r.entry, kn ? q : '')));
-        const panel = kn ? renderThesKannada(q) || renderThesEnglish(shown[0].entry) : renderThesEnglish(shown[0].entry);
-        if (panel) { thes.append(panel); thes.hidden = false; }
-        if (!kn && hits[0].score < 100) {
-            const sim = similar(ix, q, 6).filter(w => !shown.slice(0, 6).some(r => r.entry.w === w));
-            if (sim.length) results.prepend(h('p', { class: 'dict-similar-line' }, 'Similar: ', sim.map((w, i) => [i ? ', ' : '', searchLink(w)])));
+
+        // 3. Thesaurus additions from Alar.
+        let extra = [];
+        if (rows && rows.length) {
+            if (kn && rows[0].score >= 90) {
+                const top = rows[0];
+                const [syn] = await Promise.all([alar.synonyms(top)]);
+                if (token !== showToken) return;
+                extra = [chipsSection('English meanings (Alar)', glosses(top.defs).slice(0, 10)),
+                    chipsSection('More Kannada synonyms (Alar)', syn, 'kn')];
+            } else if (!kn) {
+                extra = [chipsSection('Kannada words (Alar)', rows.slice(0, 14).map(r => r.kn), 'kn')];
+            }
+        }
+        extra = extra.flat().filter(Boolean);
+        if (extra.length) {
+            if (!panel.firstChild) panel.append(h('h2', {}, 'Thesaurus: ', h('span', { class: 'dict-thes-word', lang: kn ? 'kn' : null }, q)));
+            panel.append(...extra);
+            if (!panel.parentNode) thes.append(panel);
+            thes.hidden = false;
         }
     }
 
@@ -388,7 +667,7 @@
         if (list.hidden) return;
         if (ev.key === 'ArrowDown') { ev.preventDefault(); setActive(active + 1); }
         else if (ev.key === 'ArrowUp') { ev.preventDefault(); setActive(active - 1); }
-        else if (ev.key === 'Escape') hideSuggest();
+        else if (ev.key === 'Escape') { ev.preventDefault(); hideSuggest(); }
         else if (ev.key === 'Enter' && active >= 0) { ev.preventDefault(); go(list.children[active].textContent); }
     });
     input.addEventListener('blur', () => setTimeout(hideSuggest, 150));
