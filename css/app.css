@@ -217,11 +217,16 @@ a, .btn-link {
 }
 
 /* Spell check (js/spellCheck.js) */
-::highlight(kn-spelling) {
+::highlight(kn-obvious) {
     text-decoration: underline wavy #d32f2f;
 }
 
+::highlight(kn-spelling) {
+    text-decoration: underline wavy 2px #f2b600;
+}
+
 @media print {
+    ::highlight(kn-obvious),
     ::highlight(kn-spelling) {
         text-decoration: none;
     }
@@ -258,6 +263,11 @@ a, .btn-link {
 .spell-menu .spell-fix {
     font-size: 1.1rem;
     font-weight: 600;
+}
+
+.spell-menu .spell-none {
+    padding: 7px 12px;
+    color: #6b7280;
 }
 
 .spell-menu hr {

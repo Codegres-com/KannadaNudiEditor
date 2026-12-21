@@ -1,5 +1,6 @@
 /*
- * Kannada spell check for the editor: red underlines, a menu of corrections, and the toolbar
+ * Kannada spell check for the editor: underlines (red for obvious errors, yellow for likely
+ * spelling mistakes), a menu of corrections, and the toolbar
  * button #btn-spell. The checking itself runs in spellWorker.js.
  *
  * Underlines are drawn with the CSS Custom Highlight API, which paints over the text without
@@ -9,17 +10,18 @@
 window.kannadaSpellCheck = (function () {
     'use strict';
 
-    const ON_KEY = 'kn-spell-on', WORDS_KEY = 'kn-spell-words', HIGHLIGHT = 'kn-spelling';
+    const ON_KEY = 'kn-spell-on', WORDS_KEY = 'kn-spell-words', HIGHLIGHTS = { obvious: 'kn-obvious', spelling: 'kn-spelling' };
+    const PAUSE = 1200; // ms without typing after which the word at the caret is judged too
     const WORD = /[\u0C80-\u0CFF\u200b-\u200d\ufeff]+/g;
     const INVISIBLE = /[\u200b\ufeff]/g;
     const BLOCKS = /^(P|LI|H[1-6]|TD|TH|TR|DIV|BLOCKQUOTE|PRE|BR|OL|UL|TABLE)$/;
     const supported = typeof Worker === 'function' && typeof Highlight === 'function' && !!(window.CSS && CSS.highlights);
 
     let quill = null, button = null, worker = null, on = false, ready = false;
-    let marks = [];                 // { word, range } for every underlined word
-    let verdicts = new Map();       // word -> looks misspelt?
+    let marks = [];                 // { word, kind, range } for every underlined word
+    let verdicts = new Map();       // word -> 'obvious', 'spelling' or ''
     const ignored = new Set();      // until the page is closed
-    let own = new Set();            // the user's dictionary, kept on this device
+    let own = new Set();            // words this user always ignores; kept in their browser, never in the word list
     let timer = 0, scan = 0, typing = false, lastTyped = 0;
     let menu = null;
 
@@ -41,7 +43,7 @@ window.kannadaSpellCheck = (function () {
 
     function startWorker() {
         if (worker) return;
-        worker = new Worker('js/spellWorker.js');
+        worker = new Worker('js/spellWorker.js?v=1.2') /* raise with every change to the worker, engine or word list */;
         worker.onmessage = ({ data }) => {
             if (data.ready) { ready = true; showState(); check(); }
             else if (data.error) fail(data.error);
@@ -96,7 +98,7 @@ window.kannadaSpellCheck = (function () {
         return range;
     }
 
-    // The word being typed is not judged until the caret leaves it.
+    // The word being typed is not judged until the caret leaves it or typing pauses.
     function isBeingTyped(range) {
         if (!typing) return false;
         const sel = document.getSelection();
@@ -117,15 +119,23 @@ window.kannadaSpellCheck = (function () {
         }
         const unseen = [...new Set(found.map(f => f.word))].filter(w => !verdicts.has(w));
         if (unseen.length) {
-            const wrong = new Set(await ask({ check: unseen }));
-            for (const w of unseen) verdicts.set(w, wrong.has(w));
+            const kinds = await ask({ check: unseen });
+            unseen.forEach((w, i) => verdicts.set(w, kinds[i]));
             if (token !== scan || !on) return; // the text changed while waiting; a newer check follows
         }
-        marks = found.filter(f => verdicts.get(f.word) && !ignored.has(f.word) && !own.has(f.word))
-            .map(f => ({ word: f.word, range: rangeOf(f.run, f.start, f.end) }))
-            .filter(m => !isBeingTyped(m.range));
-        if (marks.length) CSS.highlights.set(HIGHLIGHT, new Highlight(...marks.map(m => m.range)));
-        else CSS.highlights.delete(HIGHLIGHT);
+        const wrongWords = found.filter(f => verdicts.get(f.word) && !ignored.has(f.word) && !own.has(f.word))
+            .map(f => ({ word: f.word, kind: verdicts.get(f.word), range: rangeOf(f.run, f.start, f.end) }));
+        marks = wrongWords.filter(m => !isBeingTyped(m.range));
+        if (marks.length < wrongWords.length) timer = setTimeout(() => { typing = false; check(); }, PAUSE);
+        paint();
+    }
+
+    function paint() {
+        for (const [kind, name] of Object.entries(HIGHLIGHTS)) {
+            const ranges = marks.filter(m => m.kind === kind).map(m => m.range);
+            if (ranges.length) CSS.highlights.set(name, new Highlight(...ranges));
+            else CSS.highlights.delete(name);
+        }
     }
 
     function later(ms = 400) {
@@ -138,7 +148,7 @@ window.kannadaSpellCheck = (function () {
         clearTimeout(timer);
         scan++;
         marks = [];
-        if (supported) CSS.highlights.delete(HIGHLIGHT);
+        if (supported) paint();
         closeMenu();
     }
 
@@ -170,10 +180,16 @@ window.kannadaSpellCheck = (function () {
         box.addEventListener('contextmenu', e => e.preventDefault());
         const words = await ask({ suggest: mark.word });
         if (menu !== box) return;
+        if (!words.length) {
+            const none = document.createElement('div');
+            none.className = 'spell-none';
+            none.textContent = 'No suggestions';
+            box.append(none);
+        }
         box.append(...words.map(w => item(w, () => replace(mark, w), { lang: 'kn', class: 'spell-fix' })),
             document.createElement('hr'),
             item('Ignore', () => { ignored.add(mark.word); check(); }),
-            item('Add to dictionary', () => {
+            item('Always ignore on this device', () => {
                 own.add(mark.word);
                 store.set(WORDS_KEY, JSON.stringify([...own]));
                 check();
@@ -213,7 +229,7 @@ window.kannadaSpellCheck = (function () {
         button.setAttribute('aria-pressed', String(on));
         button.disabled = !supported;
         button.title = problem || (supported
-            ? 'Underline likely Kannada spelling mistakes. Click an underlined word for corrections.'
+            ? 'Red: obvious error. Yellow: likely spelling mistake. Click an underlined word for corrections.'
             : 'This browser cannot show spelling marks. Please update it to use spell check.');
     }
 
