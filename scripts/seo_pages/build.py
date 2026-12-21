@@ -26,6 +26,7 @@ sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 import pages_charts  # noqa: E402
 import pages_convert  # noqa: E402
+import pages_dictionary  # noqa: E402
 import pages_general  # noqa: E402
 import pages_scan  # noqa: E402
 import pages_software  # noqa: E402
@@ -35,7 +36,9 @@ import pages_typing  # noqa: E402
 WWW = HERE.parent.parent / "KannadaNudiWeb" / "wwwroot"
 
 GENERATED = (pages_typing.PAGES + pages_charts.PAGES + pages_software.PAGES + pages_tools.PAGES
-             + pages_scan.PAGES + pages_convert.PAGES + pages_general.PAGES)
+             + pages_scan.PAGES + pages_convert.PAGES + pages_general.PAGES + pages_dictionary.PAGES)
+# A–Z dictionary pages: in the sitemap, but not in every page's footer.
+LETTER_PAGES = pages_dictionary.LETTER_PAGES
 
 # Hand-written pages: (slug, sitemap priority). Their nav and footer are refreshed.
 HAND_WRITTEN = [
@@ -53,6 +56,7 @@ PRIORITY = {
     "kannada-nudi-typing-keyboard-chart": "0.9",
     "how-to-type-in-nudi-kannada": "0.9",
     "scan": "0.9",
+    "dictionary": "0.9",
 }
 
 NODE_CHECK = r"""
@@ -109,7 +113,8 @@ def patch_hand_written(slug: str) -> None:
 
 
 def write_sitemap(today: str) -> None:
-    urls = [("", "1.0")] + HAND_WRITTEN + [(p["slug"], PRIORITY.get(p["slug"], "0.8")) for p in GENERATED]
+    urls = ([("", "1.0")] + HAND_WRITTEN + [(p["slug"], PRIORITY.get(p["slug"], "0.8")) for p in GENERATED]
+            + [(p["slug"], "0.6") for p in LETTER_PAGES])
     seen = set()
     rows = []
     for slug, prio in urls:
@@ -138,6 +143,12 @@ def main() -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(out, encoding="utf-8")
         print(f"Wrote /{page['slug']}/")
+
+    for page in LETTER_PAGES:
+        dest = WWW / page["slug"] / "index.html"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(common.render(page), encoding="utf-8")
+    print(f"Wrote {len(LETTER_PAGES)} dictionary A–Z pages.")
 
     for slug, _ in HAND_WRITTEN:
         patch_hand_written(slug)

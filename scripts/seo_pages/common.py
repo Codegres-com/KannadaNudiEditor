@@ -18,6 +18,7 @@ NAV = [
     ("/baraha-kannada-typing/", "Baraha Typing"),
     ("/nudi-to-unicode/", "Nudi Converter"),
     ("/kannada-speech-to-text/", "Speech to Text"),
+    ("/dictionary/", "Dictionary"),
     ("/download/", "Download"),
 ]
 
@@ -42,6 +43,7 @@ FOOTER = [
     ("/nudi-6-to-nudi-4-converter/", "Nudi 6 to Nudi 4 Converter"),
     ("/kannada-speech-to-text/", "Speech to Text"),
     ("/scan/", "Kannada Scanner (OCR)"),
+    ("/dictionary/", "English Kannada Dictionary"),
     ("/kannada-nudi-app-for-pc/", "Kannada Nudi for PC"),
     ("/kannada-typing-software-for-windows-11/", "Kannada Typing on Windows 11"),
     ("/download/", "Download"),
@@ -265,6 +267,7 @@ def render(page: dict) -> str:
         graph.append({"@type": "FAQPage", "mainEntity": [
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": strip_tags(a)}}
             for q, a in page["faqs"]]})
+    graph += page.get("ld", [])
     ld = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False, indent=2)
 
     scripts = "".join(f'\n    <script src="{s}" defer></script>' for s in page.get("scripts", []))
