@@ -225,9 +225,33 @@
             return ix.knTerms.filter(t => t.startsWith(n)).sort((a, b) => a.length - b.length).slice(0, limit);
         }
         const n = normEn(q);
+        if (!n) return [];
         const out = [];
         for (const e of ix.entries) if (e.key.startsWith(n)) { out.push(e.w); if (out.length >= limit) break; }
         return out.length ? out : similar(ix, q, limit);
+    }
+
+    // Suggestions from both dictionaries (mirror of DictionaryRepository.suggest in the Android app).
+    async function suggestAll(ix, alar, q, { limit = 8, withSounds = true } = {}) {
+        if (!q.trim()) return [];
+        const science = suggest(ix, q, limit);
+        const seen = new Set();
+        const unique = words => words.filter(w => {
+            const k = isKannada(w) ? normKn(w) : normEn(w);
+            return !seen.has(k) && seen.add(k);
+        });
+        if (isKannada(q)) {
+            const general = await alar.suggestKannada(q, limit);
+            return unique([...general.slice(0, limit - 2), ...science.slice(0, 2), ...general, ...science]).slice(0, limit);
+        }
+        const [general, sounds] = await Promise.all([alar.suggestEnglish(q, limit), withSounds ? alar.suggestSounds(q) : []]);
+        const n = normEn(q);
+        // science holds near spellings when no term starts with the query; show those only as a last resort.
+        const terms = science.filter(w => normEn(w).startsWith(n));
+        if (!terms.length && !general.length && !sounds.length) return science;
+        const exact = terms.filter(w => normEn(w) === n);
+        const english = unique([...exact, ...general.slice(0, 3), ...terms, ...general]);
+        return [...english.slice(0, limit - sounds.length), ...sounds];
     }
 
     // ------------------------------------------------------------------ thesaurus
@@ -307,7 +331,10 @@
     function makeAlar(fetchJson) {
         const cache = new Map();
         const get = path => {
-            if (!cache.has(path)) cache.set(path, fetchJson(ALAR + path).catch(() => null));
+            if (!cache.has(path)) cache.set(path, fetchJson(ALAR + path).catch(err => {
+                if (err.message !== '404') cache.delete(path); // a dropped connection: try again next time
+                return null;
+            }));
             return cache.get(path);
         };
 
@@ -384,12 +411,8 @@
 
         // Full Alar rows for Kannada headwords (loads the files they are in).
         async function rowsFor(words) {
-            const out = [];
-            for (const w of words) {
-                const row = (await knRows(w)).find(r => r[0] === w);
-                if (row) out.push(row);
-            }
-            return out;
+            const rows = await Promise.all(words.map(async w => (await knRows(w)).find(r => r[0] === w)));
+            return rows.filter(Boolean);
         }
 
         // Romanised pronunciation ("mane", "neeru", "kannada") -> Kannada entries. Exact
@@ -417,10 +440,55 @@
             }).filter(Boolean);
         }
 
-        return { kannada, english, synonyms, glosses, romanised, rowsFor };
+        // Lower for everyday words: short ones with many meanings. Old Kannada forms (with ಱ or ೞ,
+        // or ending in a virama) rank below their modern spellings.
+        const rarity = (w, defs) => w.length - Math.min(8, defs.length) / 2 + (/[ಱೞ]|\u0ccd$/.test(w) ? 3 : 0);
+
+        // Autocomplete: headwords that start with a Kannada query. A final virama ("ನೀರ್" on the way to ನೀರು) is ignored.
+        async function suggestKannada(q, limit = 8) {
+            const n = normKn(q), stem = n.replace(/\u0ccd+$/, '');
+            if (!stem) return [];
+            const best = new Map();
+            for (const [w, , defs] of await knRows(stem)) {
+                if (!w.startsWith(stem)) continue;
+                const rank = w === n || w === stem ? -100 : rarity(w, defs);
+                if (!(best.get(w) <= rank)) best.set(w, rank);
+            }
+            return [...best].sort((a, b) => a[1] - b[1] || a[0].length - b[0].length).slice(0, limit).map(([w]) => w);
+        }
+
+        // Autocomplete: English words used in definitions, the most used first.
+        async function suggestEnglish(q, limit = 8) {
+            const n = normEn(q);
+            if (n.length < 2 || n.includes(' ')) return [];
+            const shard = await get(`en/${n.slice(0, 2)}.json`) || {};
+            return Object.keys(shard).filter(k => k.startsWith(n) && !k.includes('-'))
+                .sort((a, b) => (b === n) - (a === n) || shard[b].length - shard[a].length || a.length - b.length || (a < b ? -1 : 1))
+                .slice(0, limit);
+        }
+
+        // Autocomplete: Kannada words whose pronunciation starts with the query ("man" -> ಮನೆ).
+        async function suggestSounds(q, limit = 4) {
+            const n = normPhone(q);
+            if (n.length < 3 || n.length > 30) return [];
+            const shard = await get(`ph/${n.slice(0, 2)}.json`) || {};
+            const near = Object.keys(shard).filter(k => k !== n && k.startsWith(n))
+                .sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).slice(0, 12);
+            const exact = new Set(shard[n] || []);
+            const words = new Set([...exact, ...near.flatMap(k => shard[k].slice(0, 2))]);
+            const rank = new Map();
+            for (const [w, , defs] of await rowsFor([...words])) {
+                if (!words.has(w)) continue;
+                const r = rarity(w, defs) - (exact.has(w) ? 1 : 0);
+                if (!(rank.get(w) <= r)) rank.set(w, r);
+            }
+            return [...rank].sort((a, b) => a[1] - b[1] || a[0].length - b[0].length).slice(0, limit).map(([w]) => w);
+        }
+
+        return { kannada, english, synonyms, glosses, romanised, rowsFor, suggestKannada, suggestEnglish, suggestSounds };
     }
 
-    const api = { build, search, searchFuzzy, makeAlar, glosses, normPhone, searchEnglish, searchKannada, similar, suggest, thesaurusFor, thesaurusForKannada, normEn, normKn, slugOf, letterOf };
+    const api = { build, search, searchFuzzy, makeAlar, glosses, normPhone, searchEnglish, searchKannada, similar, suggest, suggestAll, thesaurusFor, thesaurusForKannada, normEn, normKn, slugOf, letterOf };
     if (typeof document === 'undefined') {
         if (typeof module !== 'undefined') module.exports = api;
         return;
@@ -717,7 +785,9 @@
     }
 
     // ---------------------------------------------------------------- suggestions
-    function hideSuggest() { list.hidden = true; list.replaceChildren(); input.setAttribute('aria-expanded', 'false'); active = -1; }
+    let timer = 0;
+    let suggestToken = 0; // a slow reply must not replace newer suggestions or reopen a closed list
+    function hideSuggest() { clearTimeout(timer); suggestToken++; list.hidden = true; list.replaceChildren(); input.setAttribute('aria-expanded', 'false'); active = -1; }
     function setActive(n) {
         const items = list.querySelectorAll('li');
         if (!items.length) return;
@@ -725,20 +795,31 @@
         items.forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
         input.setAttribute('aria-activedescendant', items[active].id);
     }
-    let timer = 0;
     input.addEventListener('input', () => {
         clearTimeout(timer);
+        const token = ++suggestToken;
         timer = setTimeout(() => {
-            load().then(() => {
-                const words = suggest(ix, input.value);
+            const q = input.value;
+            const render = words => {
+                if (token !== suggestToken || active >= 0) return;
                 list.replaceChildren(...words.map((w, i) => h('li', {
                     id: 'dict-sg-' + i, role: 'option', 'aria-selected': 'false', lang: isKannada(w) ? 'kn' : null,
                     onmousedown: ev => { ev.preventDefault(); go(w); },
                 }, w)));
                 list.hidden = !words.length;
                 input.setAttribute('aria-expanded', String(!!words.length));
+            };
+            load().then(async () => {
                 active = -1;
-            });
+                // Words by pronunciation need more files; on a slow connection show the rest first.
+                const all = suggestAll(ix, alar, q);
+                const late = setTimeout(() => suggestAll(ix, alar, q, { withSounds: false }).then(words => { if (!done) render(words); }), 300);
+                let done = false;
+                const words = await all;
+                done = true;
+                clearTimeout(late);
+                render(words);
+            }).catch(() => {});
         }, 80);
     });
     input.addEventListener('keydown', ev => {
