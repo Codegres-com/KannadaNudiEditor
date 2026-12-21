@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the ranked keyboard word list shared by the Android and iOS apps.
+"""Build the ranked word list used by the Android and iOS keyboards and the web spell checker.
 
-    python3 scripts/wordlist/build_wordlist.py           # download sources, rewrite both copies
+    python3 scripts/wordlist/build_wordlist.py           # download sources, rewrite all copies
     python3 scripts/wordlist/build_wordlist.py --check   # report only
 
 Needs Node.js. Downloads go to scripts/wordlist/.cache (not committed). Words already in the
@@ -9,7 +9,8 @@ list are kept, so running it again gives the same list. Sources and licences: CR
 
 Output: one word per line, sorted by code point, with a usage score after a tab when it is
 known: "ಮನೆ<TAB>62". The score is logarithmic (0-99). The apps look words up by binary
-search, so the order matters.
+search, so the order matters. The web copy (spell/kn.txt) adds n (noun-like) and v (verb) for
+Alar headwords, "ಮನೆ<TAB>62n", which the suffix rules need.
 
 Which new words are accepted:
 * Alar: single-word headwords in modern spelling (no ಱ or ೞ; a final virama only if in use)
@@ -39,6 +40,7 @@ OUTPUTS = [
     ROOT / "KannadaNudiAndroid/app/src/main/assets/kannada_wordList.txt",
     ROOT / "KannadaNudi-iOS/KannadaKeyboard/Resources/kannada_wordList.txt",
 ]
+WEB = ROOT / "KannadaNudiWeb/wwwroot/spell/kn.txt"
 ALAR = ROOT / "KannadaNudiWeb/wwwroot/dictionary/alar/kn"
 CORPUS = "https://pub-726b01260c98468a9387cc0dfcb7386b.r2.dev/"
 HARFBUZZ = "https://www.freedesktop.org/software/harfbuzz/testing/texts/wikipedia/bz2/"
@@ -104,8 +106,14 @@ def main() -> None:
             unilex.add(w)
             used[w] = used.get(w, 0) + int(m[2]) / 1e9 * total / 4
 
-    heads = {r[0] for f in ALAR.glob("*.json") for r in json.loads(f.read_text(encoding="utf-8")) if " " not in r[0]}
-    heads = clean(heads)[0]
+    kinds: dict[str, str] = {}  # Alar headword -> "n", "v" or "nv"
+    for f in ALAR.glob("*.json"):
+        for head, _, defs in json.loads(f.read_text(encoding="utf-8")):
+            for w in words_in(head) if " " not in head else []:
+                types = {t for t, _ in defs}
+                kind = ("n" if types & {"n.", "adj.", "adv.", "pron."} else "") + ("v" if "v." in types else "")
+                kinds[w] = "".join(sorted(set(kinds.get(w, "") + kind)))
+    heads = set(kinds)
     alar = {w for w in heads if not re.search("[ಱೞ]", w) and (w[-1] != "\u0ccd" or used.get(w, 0) >= 5)}
     wikipedia = zipped("wikipedia.zip") | set(wiki_used)
     known = explained((wikipedia | unilex) - base - heads)
@@ -132,6 +140,10 @@ def main() -> None:
         for path in OUTPUTS:
             path.write_bytes(text.encode("utf-8"))
             print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size / 1e6:.1f} MB)")
+        WEB.parent.mkdir(exist_ok=True)
+        lines = ((w, f"{score[w] or ''}{kinds.get(w, '')}") for w in sorted(words))
+        WEB.write_bytes("".join(f"{w}\t{x}\n" if x else w + "\n" for w, x in lines).encode("utf-8"))
+        print(f"wrote {WEB.relative_to(ROOT)} ({WEB.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":

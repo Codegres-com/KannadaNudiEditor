@@ -1,6 +1,7 @@
 # Kannada word list: sources and licences
 
-`kannada_wordList.txt`, used for suggestions in the Android and iOS keyboards, is built by
+`kannada_wordList.txt`, used for suggestions in the Android and iOS keyboards, and
+`KannadaNudiWeb/wwwroot/spell/kn.txt`, used by the web editor's spell checker, are built by
 [build_wordlist.py](build_wordlist.py) from the sources below. Thank you to everyone who made
 these words freely available.
 

@@ -215,3 +215,51 @@ a, .btn-link {
 @media (prefers-reduced-motion: reduce) {
     .store-prompt { transition: none; }
 }
+
+/* Spell check (js/spellCheck.js) */
+::highlight(kn-spelling) {
+    text-decoration: underline wavy #d32f2f;
+}
+
+@media print {
+    ::highlight(kn-spelling) {
+        text-decoration: none;
+    }
+}
+
+.spell-menu {
+    position: fixed;
+    z-index: 2000;
+    min-width: 180px;
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #d0d5dd;
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.spell-menu button {
+    display: block;
+    width: 100%;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #1f2937;
+    text-align: left;
+}
+
+.spell-menu button:hover,
+.spell-menu button:focus-visible {
+    background: #eef4ff;
+}
+
+.spell-menu .spell-fix {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.spell-menu hr {
+    margin: 6px 0;
+}

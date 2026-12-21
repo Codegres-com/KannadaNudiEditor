@@ -59,6 +59,8 @@
         <div class="btn-group ms-2" role="group">
             <button class="btn btn-outline-dark" @onclick="OpenTranslateModal" title="Translate Text"><span class="bi bi-translate"></span> Translate</button>
         </div>
+        @* Label and state are set by js/spellCheck.js *@
+        <button id="btn-spell" type="button" class="btn btn-outline-secondary ms-2" aria-pressed="false"><span class="bi bi-spellcheck"></span> <span class="spell-label">Spell check: OFF</span></button>
     </div>
 
     <div class="toolbar-group">
@@ -382,6 +384,7 @@
             await JSRuntime.InvokeVoidAsync("quillInterop.init", "#quill-editor", objRef);
             // Updated call to use namespaced function
             await JSRuntime.InvokeVoidAsync("quillInterop.registerKeyInterceptor", objRef);
+            await JSRuntime.InvokeVoidAsync("quillInterop.enableSpellCheck");
             await JSRuntime.InvokeVoidAsync("quillInterop.setKannadaMode", IsKannadaInput);
 
             // F9 hotkey; returns the Global mode state only inside the Windows / Linux desktop apps
