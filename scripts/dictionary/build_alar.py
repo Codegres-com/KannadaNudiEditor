@@ -14,6 +14,8 @@ Writes KannadaNudiWeb/wwwroot/dictionary/alar/:
                  [[kannada, phone, [[type, definition], …]], …]
 * en/<ab>.json  – reverse index (by first two letters): English word -> best Kannada entries whose definition uses it:
                  {"word": [[kannada, definition], …], …}
+* ph/<ab>.json  – romanised pronunciation (normalised, see norm_phone) -> Kannada headwords,
+                 most common first: {"mane": ["ಮನೆ", "ಮಣೆ", …], …}
 * index.json   – {"kn": [first headword of each kn file, …], "count": n, "source": {...}}
 """
 from __future__ import annotations
@@ -23,6 +25,7 @@ import re
 import shutil
 import sys
 import math
+import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -44,6 +47,22 @@ having has have had do does did done can could may might shall should will would
 
 TYPES = {"noun": "n.", "verb": "v.", "adjective": "adj.", "adverb": "adv.", "interjection": "interj.",
          "pronoun": "pron.", "conjunction": "conj.", "preposition": "prep.", "independent clause": "clause"}
+
+
+def norm_phone(s: str) -> str:
+    """Fold a romanised Kannada word to plain letters so casual spellings match Alar's.
+
+    Must stay identical to normPhone() in KannadaNudiWeb/wwwroot/js/dictionary.js.
+    'kannaḍa', 'Kannada' -> 'kannada'; 'nīru', 'neeru' -> 'niru'; 'tande', 'thande' -> 'tande'.
+    """
+    s = unicodedata.normalize("NFD", s.lower().replace("ŋ", "n").replace("ł", "l"))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = re.sub(r"[^a-z]", "", s)
+    s = s.replace("w", "v")
+    for a, b in (("aa", "a"), ("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u")):
+        s = s.replace(a, b)
+    s = re.sub(r"([bcdgjkpst])h", r"\1", s)   # aspiration and sh/ch: bh->b, th->t, sh->s, ch->c
+    return s
 
 
 def norm_kn(s: str) -> str:
@@ -80,6 +99,16 @@ def score(word: str, defn: str) -> int:
     if word in toks[:4]:
         return 35 - min(15, len(toks))
     return max(1, 15 - len(toks) // 4)
+
+
+def snippet(word: str, d: str) -> str:
+    """Shorten a definition, keeping the part that is exactly the word ("… ; water.")."""
+    if len(d) <= SNIPPET:
+        return d
+    cut = d[:SNIPPET].rsplit(" ", 1)[0] + " …"
+    exact = next((p.strip() for p in re.split("[;,]", d)
+                  if re.sub(r"^(to|a|an|the)\s+", "", p.strip().rstrip(".").lower()) == word), None)
+    return f"{cut}; {exact}" if exact and exact not in cut else cut
 
 
 def main() -> None:
@@ -124,35 +153,59 @@ def main() -> None:
         for _, d in defs:
             mentions.update(re.findall("[\u0C80-\u0CFF]+", d))
 
-    # Reverse index English word -> Kannada entries.
+    # Two more signs of a common word: how many headwords build on it (ಮನೆ -> ಮನೆತನ …), and how
+    # often the modern Kannada of the biology dictionary uses it.
+    compounds: Counter = Counter(kn[:n] for kn, _, _ in rows for n in range(2, len(kn)))
+    modern: Counter = Counter()
+    science = OUT.parent / "zoology.json"
+    if science.exists():
+        for _, senses in json.loads(science.read_text(encoding="utf-8"))["entries"]:
+            for sense in senses:
+                for k in sense[2]:
+                    modern.update(re.findall("[\u0C80-\u0CFF]+", norm_kn(k)))
+
+    # Reverse index English word -> Kannada entries. Weights were tuned on 44 everyday words
+    # (water -> ನೀರು, house -> ಮನೆ …): translation quality, earlier senses first, share of the
+    # entry's senses that use the word, then commonness.
     best: dict[str, list] = defaultdict(list)
     for kn, phone, defs in rows:
-        seen = set()
-        for _, d in defs:
-            for t in tokens(english_part(d)):
-                if t in seen:
-                    continue
-                seen.add(t)
-                # Prefer common words (often mentioned, many senses); old-Kannada spellings (ೞ, ಱ) rarely wanted.
-                rank = (score(t, d) + min(40, 10 * math.log2(1 + mentions[kn])) + min(12, 2 * len(defs))
-                        - (15 if re.search("[ೞಱ]", kn) else 0))
-                best[t].append((rank, -len(defs), len(d), kn, phone, d))
+        uses: dict[str, list] = defaultdict(list)
+        for pos, (_, d) in enumerate(defs):
+            for t in set(tokens(english_part(d))):
+                uses[t].append((score(t, d) - 4 * min(pos, 6), d))
+        common = min(80, 9 * math.log2(1 + mentions[kn]) + 3 * math.log2(1 + compounds[kn])
+                     + 6 * math.log2(1 + modern[kn]))
+        for t, found in uses.items():
+            quality, d = max(found, key=lambda x: x[0])
+            best[t].append((quality + 15 * len(found) / len(defs) + common, len(d), kn, d))
     shards: dict[str, dict] = defaultdict(dict)
     for word, items in best.items():
-        items.sort(key=lambda x: (-x[0], x[1], x[2], x[3]))
+        items.sort(key=lambda x: (-x[0], x[1], x[2]))
         keep = []
         used = set()
-        for s, _, _, kn, phone, d in items:
+        for _, _, kn, d in items:
             if kn in used:
                 continue
             used.add(kn)
-            keep.append([kn, d if len(d) <= SNIPPET else d[:SNIPPET].rsplit(" ", 1)[0] + " …"])
-            # Words that only occur deep inside long definitions are weak translations: keep fewer.
-            if len(keep) >= PER_WORD or (s < 40 and len(keep) >= 6):
+            keep.append([kn, snippet(word, d)])
+            if len(keep) >= PER_WORD:
                 break
         shards[word[:2]][word] = keep
     for letter, words in shards.items():
         (OUT / "en" / f"{letter}.json").write_text(json.dumps(words, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Romanised pronunciation index.
+    (OUT / "ph").mkdir()
+    phones: dict[str, dict] = defaultdict(lambda: defaultdict(list))
+    for kn, phone, _ in rows:
+        key = norm_phone(phone)
+        if len(key) >= 2:
+            phones[key[:2]][key].append(kn)
+    for prefix, words in phones.items():
+        for key in words:
+            words[key].sort(key=lambda k: (-mentions[k], len(k)))
+            del words[key][8:]
+        (OUT / "ph" / f"{prefix}.json").write_text(json.dumps(words, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     index = {
         "kn": starts,

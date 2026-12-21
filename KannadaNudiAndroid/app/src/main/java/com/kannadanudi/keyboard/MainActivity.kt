@@ -19,6 +19,7 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
     private lateinit var keyboardFragment: Fragment
     private lateinit var typeFragment: Fragment
     private lateinit var translateFragment: Fragment
+    private lateinit var dictionaryFragment: Fragment
     private lateinit var activeFragment: Fragment
     private lateinit var btnLanguageToggle: TextView
     private lateinit var tvAppTitle: TextView
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
             keyboardFragment = KeyboardFragment()
             typeFragment = TypeFragment()
             translateFragment = TranslateFragment()
+            dictionaryFragment = DictionaryFragment()
 
             // Set TypeFragment as default
             activeFragment = typeFragment
@@ -60,6 +62,7 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
             supportFragmentManager.beginTransaction().apply {
                 add(R.id.fragment_container, keyboardFragment, "KEYBOARD").hide(keyboardFragment)
                 add(R.id.fragment_container, translateFragment, "TRANSLATE").hide(translateFragment)
+                add(R.id.fragment_container, dictionaryFragment, "DICTIONARY").hide(dictionaryFragment)
                 add(R.id.fragment_container, typeFragment, "TYPE")
                 commit()
             }
@@ -72,9 +75,17 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
             typeFragment = supportFragmentManager.findFragmentByTag("TYPE")!!
             translateFragment = supportFragmentManager.findFragmentByTag("TRANSLATE")!!
 
+            // Missing when the state was saved by a version without the dictionary
+            dictionaryFragment = supportFragmentManager.findFragmentByTag("DICTIONARY")
+                ?: DictionaryFragment().also {
+                    supportFragmentManager.beginTransaction()
+                        .add(R.id.fragment_container, it, "DICTIONARY").hide(it).commitNow()
+                }
+
             // Determine active fragment
             activeFragment = if (!typeFragment.isHidden) typeFragment
                              else if (!translateFragment.isHidden) translateFragment
+                             else if (!dictionaryFragment.isHidden) dictionaryFragment
                              else keyboardFragment
         }
 
@@ -90,6 +101,10 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
                 }
                 R.id.navigation_translate -> {
                     showFragment(translateFragment)
+                    true
+                }
+                R.id.navigation_dictionary -> {
+                    showFragment(dictionaryFragment)
                     true
                 }
                 else -> false
@@ -134,6 +149,7 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
         menu.findItem(R.id.navigation_keyboard).title = if (isKannada) "ಕೀಬೋರ್ಡ್" else "Keyboard"
         menu.findItem(R.id.navigation_type).title = if (isKannada) "ಟೈಪ್" else "Type"
         menu.findItem(R.id.navigation_translate).title = if (isKannada) "ಅನುವಾದ" else "Translate"
+        menu.findItem(R.id.navigation_dictionary).title = if (isKannada) "ನಿಘಂಟು" else "Dictionary"
     }
 
     private fun showFragment(fragment: Fragment) {
@@ -170,6 +186,9 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
             }
             translateFragment -> {
                 tvAppTitle.text = if (LanguageManager.isKannada()) "ಅನುವಾದ" else "Translate"
+            }
+            dictionaryFragment -> {
+                tvAppTitle.text = if (LanguageManager.isKannada()) "ನಿಘಂಟು" else "Dictionary"
             }
         }
         

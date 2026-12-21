@@ -3,6 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def dictionaryAssetsDir = layout.buildDirectory.dir('generated/dictionaryAssets')
+
 android {
     namespace 'com.kannadanudi.keyboard'
     compileSdk 36
@@ -37,7 +39,30 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+    sourceSets {
+        main.assets.srcDir dictionaryAssetsDir
+    }
 }
+
+// The Dictionary screen uses the same data files as nudiweb.com/dictionary/. They are copied from
+// the web project at build time (into assets/dictionary/), so there is only one copy in git.
+def webDictionaryDir = rootProject.file('../KannadaNudiWeb/wwwroot/dictionary')
+def syncDictionaryAssets = tasks.register('syncDictionaryAssets', Sync) {
+    from(webDictionaryDir) {
+        include 'zoology.json', 'alar/index.json', 'alar/LICENSE.txt'
+        include 'alar/kn/*.json', 'alar/en/*.json', 'alar/ph/*.json'
+    }
+    into dictionaryAssetsDir.map { it.dir('dictionary') }
+    doFirst {
+        ['zoology.json', 'alar/index.json', 'alar/kn', 'alar/en', 'alar/ph'].each {
+            if (!new File(webDictionaryDir, it).exists()) {
+                throw new GradleException("Dictionary data not found: ${new File(webDictionaryDir, it)}. " +
+                        "Build it with scripts/dictionary/build_dictionary.py and build_alar.py.")
+            }
+        }
+    }
+}
+preBuild.dependsOn syncDictionaryAssets
 
 dependencies {
     implementation 'androidx.core:core-splashscreen:1.0.1'
@@ -45,6 +70,10 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+
+    implementation 'androidx.recyclerview:recyclerview:1.1.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20231013'
 
     // AdMob banner ads
     implementation 'com.google.android.gms:play-services-ads:23.6.0'

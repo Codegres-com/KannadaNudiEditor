@@ -27,6 +27,7 @@ import common  # noqa: E402
 import pages_charts  # noqa: E402
 import pages_convert  # noqa: E402
 import pages_dictionary  # noqa: E402
+import pages_dictionary_seo  # noqa: E402
 import pages_general  # noqa: E402
 import pages_scan  # noqa: E402
 import pages_software  # noqa: E402
@@ -36,7 +37,8 @@ import pages_typing  # noqa: E402
 WWW = HERE.parent.parent / "KannadaNudiWeb" / "wwwroot"
 
 GENERATED = (pages_typing.PAGES + pages_charts.PAGES + pages_software.PAGES + pages_tools.PAGES
-             + pages_scan.PAGES + pages_convert.PAGES + pages_general.PAGES + pages_dictionary.PAGES)
+             + pages_scan.PAGES + pages_convert.PAGES + pages_general.PAGES + pages_dictionary.PAGES
+             + pages_dictionary_seo.PAGES)
 # A–Z dictionary pages: in the sitemap, but not in every page's footer.
 LETTER_PAGES = pages_dictionary.LETTER_PAGES
 
@@ -57,6 +59,10 @@ PRIORITY = {
     "how-to-type-in-nudi-kannada": "0.9",
     "scan": "0.9",
     "dictionary": "0.9",
+    "english-to-kannada-dictionary": "0.9",
+    "kannada-to-english-dictionary": "0.9",
+    "kannada-thesaurus": "0.8",
+    "kannada-biology-dictionary": "0.8",
 }
 
 NODE_CHECK = r"""
