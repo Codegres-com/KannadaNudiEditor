@@ -596,3 +596,6 @@ a.dict-icon { text-decoration: none; }
 .dict-credit-grid h3 { margin-top: 0; }
 .dict-credit-grid .kn-tagline { margin: -0.4rem 0 0.5rem; }
 @media (max-width: 760px) { .dict-credit-grid { grid-template-columns: 1fr; } }
+.dict-big { font-size: 1.2rem; font-weight: 600; }
+.dict-table td { vertical-align: top; }
+.dict-table code { font-size: 0.95rem; }
