@@ -10,7 +10,8 @@ list are kept, so running it again gives the same list. Sources and licences: CR
 Output: one word per line, sorted by code point, with a usage score after a tab when it is
 known: "ಮನೆ<TAB>62". The score is logarithmic (0-99). The apps look words up by binary
 search, so the order matters. The web copy (spell/kn.txt) adds n (noun-like) and v (verb) for
-Alar headwords, "ಮನೆ<TAB>62n", which the suffix rules need.
+Alar headwords, "ಮನೆ<TAB>62n", which the suffix rules need, and
+"wrong<TAB>xright" for the words in misspelt.txt, which it marks.
 
 Which new words are accepted:
 * Alar: single-word headwords in modern spelling (no ಱ or ೞ; a final virama only if in use)
@@ -126,14 +127,22 @@ def main() -> None:
         "OpenStreetMap": names["osm"],
     }
 
-    words = set(base)
+    fixes = dict(line.split("\t") for line in (HERE / "misspelt.txt").read_text(encoding="utf-8").splitlines()
+                 if line and not line.startswith("#"))
+    wrong = set(fixes)
+    if wrong & heads:
+        sys.exit(f"misspelt.txt lists dictionary headwords: {sorted(wrong & heads)}")
+
+    words = set(base) - wrong
     print(f"current list: {len(old)} lines -> {len(base)} words")
     for k, n in stats.most_common():
         print(f"  {n:7} {k}")
     for name, new in added.items():
+        new = new - wrong
         print(f"{name}: +{len(new - words)}")
         words |= new
     score = {w: min(99, round(5.5 * math.log2(1 + used[w]))) if w in used else 0 for w in words}
+    print(f"left out as misspelt: {len(wrong)}")
     print(f"total: {len(words)} words, {sum(s > 0 for s in score.values())} with a usage score")
     if "--check" not in sys.argv:
         text = "".join(f"{w}\t{score[w]}\n" if score[w] else w + "\n" for w in sorted(words))
@@ -141,7 +150,7 @@ def main() -> None:
             path.write_bytes(text.encode("utf-8"))
             print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size / 1e6:.1f} MB)")
         WEB.parent.mkdir(exist_ok=True)
-        lines = ((w, f"{score[w] or ''}{kinds.get(w, '')}") for w in sorted(words))
+        lines = ((w, "x" + fixes[w] if w in wrong else f"{score[w] or ''}{kinds.get(w, '')}") for w in sorted(words | wrong))
         WEB.write_bytes("".join(f"{w}\t{x}\n" if x else w + "\n" for w, x in lines).encode("utf-8"))
         print(f"wrote {WEB.relative_to(ROOT)} ({WEB.stat().st_size / 1e6:.1f} MB)")
 

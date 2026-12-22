@@ -43,7 +43,7 @@ window.kannadaSpellCheck = (function () {
 
     function startWorker() {
         if (worker) return;
-        worker = new Worker('js/spellWorker.js?v=1.2') /* raise with every change to the worker, engine or word list */;
+        worker = new Worker('js/spellWorker.js?v=1.4') /* raise with every change to the worker, engine or word list */;
         worker.onmessage = ({ data }) => {
             if (data.ready) { ready = true; showState(); check(); }
             else if (data.error) fail(data.error);

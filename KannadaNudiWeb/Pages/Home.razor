@@ -40,6 +40,7 @@
                 <option value="kn-IN">Kannada</option>
                 <option value="en-IN">English</option>
             </select>
+            <span id="speech-status" role="status" class="ms-2 small @(speechError == "" ? "text-muted" : "text-danger")">@(speechError == "" ? speechStatus : speechError)</span>
         </div>
     }
 
@@ -365,6 +366,8 @@
     bool showSaveModal = false;
     string saveFileName = "Document";
     string speechLang = "kn-IN";
+    string speechStatus = "";
+    string speechError = "";
     DotNetObjectReference<Home>? objRef;
 
     protected override async Task OnInitializedAsync()
@@ -373,6 +376,7 @@
         await TransliterationService.InitializeAsync();
         SpeechService.OnResult += OnSpeechResult;
         SpeechService.OnError += OnSpeechError;
+        SpeechService.OnStatus += OnSpeechStatus;
         SpeechService.OnStarted += OnSpeechStarted;
         SpeechService.OnEnded += OnSpeechEnded;
     }
@@ -523,15 +527,26 @@
     private void OnSpeechError(string error)
     {
         Console.WriteLine($"Speech Error: {error}");
-        // We do not force isListening = false here because OnSpeechEnded will be called by JS if it stops
-        // or we might want to keep listening despite a transient error?
-        // Usually error stops recognition.
+        // isListening is left alone: JS calls OnSpeechEnded if the error stops recognition.
+        InvokeAsync(() => {
+            speechError = error;
+            StateHasChanged();
+        });
+    }
+
+    private void OnSpeechStatus(string status)
+    {
+        InvokeAsync(() => {
+            speechStatus = status;
+            StateHasChanged();
+        });
     }
 
     private void OnSpeechStarted()
     {
         InvokeAsync(() => {
             isListening = true;
+            speechError = "";
             StateHasChanged();
         });
     }
@@ -1001,6 +1016,7 @@
     {
         SpeechService.OnResult -= OnSpeechResult;
         SpeechService.OnError -= OnSpeechError;
+        SpeechService.OnStatus -= OnSpeechStatus;
         SpeechService.OnStarted -= OnSpeechStarted;
         SpeechService.OnEnded -= OnSpeechEnded;
         translateCts?.Dispose();

@@ -11,6 +11,8 @@ namespace KannadaNudiWeb.Services
 
         public event Action<string>? OnResult;
         public event Action<string>? OnError;
+        /// <summary>Progress of loading the speech model; empty when there is nothing to show.</summary>
+        public event Action<string>? OnStatus;
         public event Action? OnStarted;
         public event Action? OnEnded;
 
@@ -69,6 +71,12 @@ namespace KannadaNudiWeb.Services
         public void OnSpeechError(string error)
         {
             OnError?.Invoke(error);
+        }
+
+        [JSInvokable]
+        public void OnSpeechStatus(string status)
+        {
+            OnStatus?.Invoke(status);
         }
 
         [JSInvokable]
