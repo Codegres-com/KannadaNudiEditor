@@ -79,13 +79,16 @@
 
     // morph: kannadaMorph.js; text: the contents of spell/kn.txt
     function create(morph, text) {
-        const { analyse, toSounds, toLetters } = morph;
-        const score = new Map(), nouns = new Set(), verbs = new Set();
+        const { analyse, split, toSounds, toLetters } = morph;
+        const score = new Map(), nouns = new Set(), verbs = new Set(), headNouns = new Set(); // headNouns: in Alar
+        const misspelt = new Map(); // known wrong word -> right word, from scripts/wordlist/misspelt.txt
         for (const line of text.split('\n')) {
             const [w, info = ''] = line.trimEnd().split('\t');
             if (!w) continue;
+            if (info[0] === 'x') { misspelt.set(w, info.slice(1)); continue; }
             const s = parseInt(info, 10) || 0;
             score.set(w, s);
+            if (info.includes('n')) headNouns.add(w);
             if (info.includes('n') || s >= KNOWN_NOUN) nouns.add(w);
             if (info.includes('v')) verbs.add(w);
         }
@@ -119,6 +122,38 @@
             return out;
         }
 
+        // The confusions safest to assume inside a word that carries an ending: one letter swapped for
+        // a similar one, not the last (ಕೆಲವೆ / ಕೆಲವೇ are both fine) and nothing added or dropped.
+        const swaps = s => [...s].flatMap((c, i) => i === s.length - 1 ? []
+            : (CONFUSED[c] || []).map(r => s.slice(0, i) + r + s.slice(i + 1)));
+
+        // Misspelt word + correct ending: ಮಾನವಿಯತೆಗಾಗಿ is ಮಾನವೀಯತೆ + ಗಾಗಿ.
+        const misspeltStem = w => analyse(w).some(c => c.word.length >= 4 && !listed(c.word)
+            && swaps(toSounds(c.word)).some(x => {
+                const k = toLetters(x);
+                return (score.get(k) || 0) >= WELL_USED && (c.pos === 'v' ? verbs : nouns).has(k);
+            }));
+
+        // Compounds joined by vowel sandhi (ರಾಜ್ಯ + ಉತ್ಸವ), or by any rule. Returns how well used the rarer
+        // half is, or -1.
+        const VOWEL_SANDHI = /ಸವರ್ಣದೀರ್ಘ|ಗುಣ|ವೃದ್ಧಿ|ಯಣ್/;
+        const nounUse = w => headNouns.has(w) ? score.get(w) : -1; // dictionary words only: anything looser marks real words
+        const long = (w, sounds) => toSounds(w).length >= sounds;
+        const secondUse = w => Math.max(nounUse(w), ...analyse(w).filter(c => c.pos === 'n' && long(c.word, 4)).map(c => nounUse(c.word)));
+        const compoundUse = (w, anyRule = false) => {
+            let best = -1;
+            for (const { first, second, sandhi } of split(w)) {
+                if (!long(first, anyRule ? 3 : 4) || !long(second, anyRule ? 3 : 4) || !(anyRule || VOWEL_SANDHI.test(sandhi))) continue;
+                const use = nounUse(first);
+                if (use > best) best = Math.max(best, Math.min(use, secondUse(second)));
+            }
+            return best;
+        };
+        // A misspelt compound: one swapped letter turns it into one made of two well-used words,
+        // ಶಿಕ್ಷನಾಧಿಕಾರಿ -> ಶಿಕ್ಷಣ + ಅಧಿಕಾರಿ. Returns [right word, use], best first.
+        const compoundFixes = w => w.length < 6 || compoundUse(w, true) >= 0 ? [] : swaps(toSounds(w)).map(toLetters)
+            .map(k => [k, compoundUse(k)]).filter(x => x[1] >= WELL_USED).sort((a, b) => b[1] - a[1]);
+
         // Every word one letter added, dropped, changed or swapped away.
         function slips(s) {
             const out = [];
@@ -139,10 +174,12 @@
             const w = clean(word);
             if (w.length < 2) return '';
             if (IMPOSSIBLE.test(bare(w))) return 'obvious'; // even if listed: the list has a few typing errors
+            if (misspelt.has(bare(w))) return 'spelling';
             if (w.length < 3 || known(w)) return '';
             if (bare(w).search(REPEATED) >= 0) return 'obvious';
             if (confusions(toSounds(w)).some(x => (score.get(toLetters(x)) || 0) >= WELL_USED)) return 'spelling';
-            return randomTyping(bare(w)) ? 'obvious' : '';
+            if (misspeltStem(w) || compoundFixes(bare(w)).length) return 'spelling';
+            return randomTyping(bare(w)) && compoundUse(bare(w)) < PART ? 'obvious' : '';
         }
 
         /** Likely corrections, best first. */
@@ -152,6 +189,7 @@
                 const k = toLetters(x);
                 if (k !== bare(w) && score.has(k) && !rank.has(k)) rank.set(k, score.get(k) + bonus);
             };
+            if (misspelt.has(bare(w))) rank.set(misspelt.get(bare(w)), 300);
             const fixed = tidy(bare(w)), s = toSounds(fixed);
             if (fixed !== bare(w)) {
                 if (known(fixed)) rank.set(fixed, 200);
@@ -159,6 +197,13 @@
             }
             for (const x of confusions(s)) add(x, 20); // likelier than a slip of the finger
             for (const x of slips(s)) add(x, 0);
+            for (const [k, use] of known(fixed) ? [] : compoundFixes(fixed)) if (!rank.has(k)) rank.set(k, use + 20);
+            for (const x of swaps(s)) { // not listed themselves, but a well-used word + ending
+                const k = toLetters(x);
+                const uses = Math.max(0, ...analyse(k).filter(c => (c.pos === 'v' ? verbs : nouns).has(c.word) && c.word.length >= 4)
+                    .map(c => score.get(c.word)));
+                if (uses >= WELL_USED && !rank.has(k)) rank.set(k, uses + 20);
+            }
             return [...rank].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([k]) => k);
         }
 

@@ -20,55 +20,112 @@ window.speechInterop = {
     isWorkerReady: false,
     isModelLoading: false,
 
+    // Segments sent to the worker and not answered yet; a replacement worker gets them again.
+    pending: [],
+    loadAttempts: 0,
+    loadedBytes: {},
+    shownPercent: -1,
+
     init: function (dotNetReference) {
+        // The model (about 50 MB) is only fetched on the first microphone click, in start().
         this.dotNetRef = dotNetReference;
-        this.initWorker();
+    },
+
+    notify: function (method, ...args) {
+        if (this.dotNetRef) this.dotNetRef.invokeMethodAsync(method, ...args);
     },
 
     initWorker: function () {
         if (this.worker) return;
+        this.loadAttempts = 0;
+        this.createWorker();
+    },
 
+    createWorker: function () {
+        this.loadAttempts++;
+        this.isWorkerReady = false;
+        this.isModelLoading = true;
+        this.loadedBytes = {};
+        this.shownPercent = -1;
+        this.notify('OnSpeechStatus', 'Loading speech model…');
+
+        let worker;
         try {
-            this.worker = new Worker('js/speech-worker.js', { type: 'module' });
-            
-            this.worker.onmessage = (e) => {
-                const data = e.data;
-                if (!data) return;
-
-                if (data.type === 'status') {
-                    console.log(`[SpeechInterop] Worker status: ${data.status} - ${data.message || ''}`);
-                    if (data.status === 'ready') {
-                        this.isWorkerReady = true;
-                        this.isModelLoading = false;
-                    }
-                } else if (data.type === 'model_progress') {
-                    // Optional: log or handle progress
-                } else if (data.type === 'result') {
-                    if (data.text && data.text.length > 0 && this.dotNetRef) {
-                        console.log(`[SpeechInterop] Transcription result: "${data.text}"`);
-                        this.dotNetRef.invokeMethodAsync('OnSpeechResult', data.text);
-                    }
-                } else if (data.type === 'error') {
-                    console.error('[SpeechInterop] Worker error:', data.error);
-                    if (this.dotNetRef && this.isListening) {
-                        this.dotNetRef.invokeMethodAsync('OnSpeechError', data.error || 'Speech recognition error');
-                    }
-                }
-            };
-
-            this.worker.onerror = (err) => {
-                console.error('[SpeechInterop] Web Worker unhandled error:', err);
-                if (this.dotNetRef && this.isListening) {
-                    this.dotNetRef.invokeMethodAsync('OnSpeechError', 'Speech worker initialization error');
-                }
-            };
-
-            // Preload model in the background
-            this.isModelLoading = true;
-            this.worker.postMessage({ type: 'init' });
+            worker = new Worker('js/speech-worker.js?v=1.1', { type: 'module' });
         } catch (err) {
-            console.error('[SpeechInterop] Failed to instantiate Speech Worker:', err);
+            this.loadFailed(err);
+            return;
         }
+        this.worker = worker;
+
+        worker.onmessage = (e) => {
+            const data = e.data;
+            if (!data || worker !== this.worker) return; // from a worker that was replaced
+
+            if (data.type === 'status') {
+                console.log(`[SpeechInterop] Worker status: ${data.status} - ${data.message || ''}`);
+                if (data.status === 'ready') {
+                    this.isWorkerReady = true;
+                    this.isModelLoading = false;
+                    this.notify('OnSpeechStatus', '');
+                } else if (data.status === 'error') {
+                    this.loadFailed(data.error);
+                }
+            } else if (data.type === 'model_progress') {
+                this.showProgress(data.progress);
+            } else if (data.type === 'result') {
+                this.pending = this.pending.filter(m => m.id !== data.id);
+                if (data.text && data.text.length > 0) {
+                    console.log(`[SpeechInterop] Transcription result: "${data.text}"`);
+                    this.notify('OnSpeechResult', data.text);
+                }
+            } else if (data.type === 'error') {
+                this.pending = this.pending.filter(m => m.id !== data.id);
+                console.error('[SpeechInterop] Worker error:', data.error);
+                this.notify('OnSpeechError', 'That speech could not be turned into text. Please try again.');
+            }
+        };
+
+        worker.onerror = (err) => {
+            if (worker !== this.worker) return;
+            console.error('[SpeechInterop] Web Worker unhandled error:', err.message || err);
+            if (this.isModelLoading) this.loadFailed('worker script failed'); // its own files did not download
+        };
+
+        worker.postMessage({ type: 'init' });
+        this.pending.forEach(m => worker.postMessage(m));
+    },
+
+    // Percentage over the two model files, which are nearly all of the download.
+    showProgress: function (p) {
+        if (!this.isModelLoading || !p || p.status !== 'progress' || !/\.onnx$/.test(p.file || '')) return;
+        this.loadedBytes[p.file] = p.loaded || 0;
+        const loaded = Object.values(this.loadedBytes).reduce((a, b) => a + b, 0);
+        const percent = Math.min(99, Math.floor(loaded / 40852675 * 100));
+        if (percent > this.shownPercent) {
+            this.shownPercent = percent;
+            this.notify('OnSpeechStatus', `Loading speech model… ${percent}%`);
+        }
+    },
+
+    // The library reports a dropped download as "Unsupported model type: whisper", so its text is
+    // only logged. The retry uses a new worker because a failed WebAssembly start can't be repeated
+    // in the same one; files that did arrive come from the browser cache.
+    loadFailed: function (reason) {
+        console.warn(`[SpeechInterop] Speech model did not load (attempt ${this.loadAttempts}):`, reason);
+        if (this.worker) this.worker.terminate();
+        this.worker = null;
+        if (this.loadAttempts < 2) {
+            this.notify('OnSpeechStatus', 'Download interrupted. Trying again…');
+            setTimeout(() => { if (!this.worker) this.createWorker(); }, 2000);
+            return;
+        }
+        this.isModelLoading = false;
+        this.pending = [];
+        this.hasSpokenInSegment = false; // nothing left to transcribe it
+        this.stop();
+        this.notify('OnSpeechStatus', '');
+        this.notify('OnSpeechError', 'The speech model could not be downloaded. Check your internet connection, then press Start Speech again.');
     },
 
     isSupported: function () {
@@ -95,7 +152,6 @@ window.speechInterop = {
         }
 
         this.currentLanguage = lang || 'kn-IN';
-        this.initWorker();
 
         try {
             // Request microphone access
@@ -107,6 +163,8 @@ window.speechInterop = {
                     autoGainControl: true,
                 }
             });
+
+            this.initWorker(); // once the microphone is allowed
 
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             // Attempt 16kHz context directly, fallback to hardware rate
@@ -192,7 +250,9 @@ window.speechInterop = {
             console.error('[SpeechInterop] Error starting audio capture:', err);
             this.isListening = false;
             if (this.dotNetRef) {
-                this.dotNetRef.invokeMethodAsync('OnSpeechError', err.message || 'Microphone access denied');
+                this.dotNetRef.invokeMethodAsync('OnSpeechError',
+                    err.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site in your browser, then press Start Speech again.'
+                    : err.name === 'NotFoundError' ? 'No microphone was found.' : err.message || 'The microphone could not be started.');
             }
             return false;
         }
@@ -220,14 +280,16 @@ window.speechInterop = {
         const samples16k = this.resampleTo16k(merged, this.actualSampleRate);
 
         // Only send if had speech activity
-        if (hadSpeech && samples16k.length > (0.4 * 16000) && this.worker) {
+        if (hadSpeech && samples16k.length > (0.4 * 16000) && (this.worker || this.isModelLoading)) {
             const reqId = ++this.requestIdCounter;
-            this.worker.postMessage({
+            const message = {
                 type: 'transcribe',
                 id: reqId,
                 audio: samples16k,
                 language: this.currentLanguage
-            });
+            };
+            this.pending.push(message);
+            if (this.worker) this.worker.postMessage(message);
         }
     },
 

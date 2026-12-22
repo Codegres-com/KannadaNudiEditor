@@ -370,7 +370,35 @@
             return out;
         }
 
-        // Kannada word -> Alar entries: exact, spacing variants, inflected forms, prefix, then near spellings.
+        // Compound -> its two words, using the sandhi rules in kannadaMorph.js: ರಾಜ್ಯೋತ್ಸವ -> ರಾಜ್ಯ + ಉತ್ಸವ.
+        // The second word may carry a suffix (ರಾಜ್ಯೋತ್ಸವದಲ್ಲಿ).
+        async function compound(n) {
+            if (!morph || !morph.split || n.includes(' ') || n.length < 5) return [];
+            const usable = r => r[2].some(([t]) => /^(n|adj|adv|pron)\.$/.test(t));
+            const lookUp = async words => new Map((await rowsFor([...new Set(words)])).filter(usable).map(r => [r[0], r]));
+            const firsts = await lookUp(morph.split(n).map(s => s.first));
+            const splits = morph.split(n).filter(s => firsts.has(s.first));
+            const forms = new Map(splits.map(s => [s.second, morph.analyse(s.second).filter(c => c.pos === 'n')]));
+            const seconds = await lookUp([...forms].flatMap(([w, f]) => [w, ...f.map(c => c.word)]));
+            const size = w => morph.toSounds(w).length;
+            const found = [];
+            for (const s of splits) {
+                const form = seconds.has(s.second) ? { word: s.second } : forms.get(s.second).find(c => seconds.has(c.word));
+                if (!form) continue;
+                const a = firsts.get(s.first), b = seconds.get(form.word);
+                // Everyday words have more meanings listed, and the likeliest split has no tiny half.
+                const rank = Math.log2(1 + a[2].length) + Math.log2(1 + b[2].length) + 0.7 * Math.min(size(a[0]), size(b[0]))
+                    + (s.sandhi === 'ಲೋಪ ಸಂಧಿ' ? -4 : s.sandhi ? 0.3 : 0) - (form.suffix ? 0.5 : 0);
+                found.push({ rank, a, b, sandhi: s.sandhi, suffix: form.suffix });
+            }
+            found.sort((x, y) => y.rank - x.rank);
+            if (!found.length) return [];
+            const { a, b, sandhi, suffix } = found[0];
+            const parts = { word: n, compound: [a[0], b[0]], suffix, sandhi };
+            return [a, b].map((r, i) => ({ score: 80 - i, kn: r[0], phone: r[1], defs: r[2], from: parts }));
+        }
+
+        // Kannada word -> Alar entries: exact, spacing variants, inflected forms, compounds, prefix, then near spellings.
         async function kannada(q) {
             const n = normKn(q);
             if (!n) return [];
@@ -387,7 +415,8 @@
                 if (sc) out.push({ score: sc, kn: w, phone, defs });
             }
             if (!out.some(r => r.score >= 90)) {
-                const forms = await inflected(n);
+                let forms = await inflected(n);
+                if (!forms.length) forms = await compound(n);
                 // The word is explained, so near spellings (ಮರನೆಲ್ಲಿ for ಮನೆಯಲ್ಲಿ) are only noise.
                 if (forms.length) return forms.concat(out.filter(r => r.score > 25 && !forms.some(f => f.kn === r.kn))
                     .sort((a, b) => b.score - a.score || a.kn.length - b.kn.length)).slice(0, 20);
@@ -661,7 +690,8 @@
                 h('a', { class: 'dict-icon', href: 'https://alar.ink/dictionary/kannada/english/' + encodeURIComponent(r.kn),
                     rel: 'noopener', title: 'Open on alar.ink', 'aria-label': 'Open ' + r.kn + ' on alar.ink' }, '↗')),
             r.phone ? h('p', { class: 'dict-pron' }, h('span', { 'aria-hidden': 'true' }, '♪ '), r.phone) : null,
-            r.from ? h('p', { class: 'dict-similar-line' }, h('span', { lang: 'kn' }, `${r.from.word} = ${r.kn} + ${r.from.suffix}`), ` (${r.from.label})`) : null,
+            r.from ? h('p', { class: 'dict-similar-line' }, h('span', { lang: 'kn' }, `${r.from.word} = ${(r.from.compound || [r.kn]).concat(r.from.suffix || []).join(' + ')}`),
+                r.from.label ? ` (${r.from.label})` : r.from.sandhi ? h('span', { lang: 'kn' }, ` (${r.from.sandhi})`) : null) : null,
             h('ol', { class: 'dict-defs' }, r.defs.slice(0, 12).map(([type, d]) => h('li', {},
                 type ? h('span', { class: 'dict-type' }, type + ' ') : null, linkKannada(d)))),
             r.defs.length > 12 ? h('p', { class: 'dict-more' }, h('a', { href: 'https://alar.ink/dictionary/kannada/english/' + encodeURIComponent(r.kn), rel: 'noopener' },
@@ -769,6 +799,9 @@
             status.replaceChildren(h('span', {}, 'No entry found for “', h('strong', { lang: kn ? 'kn' : null }, q), '”.'));
             if (sim.length) results.append(h('nav', { class: 'dict-similar', 'aria-label': 'Similar words' },
                 h('h2', {}, 'Did you mean?'), h('ul', { class: 'chips', lang: kn ? 'kn' : null }, sim.map(w => h('li', {}, searchLink(w))))));
+        } else if (kn && rows && rows.length && rows[0].from && rows[0].from.compound) {
+            const [a, b] = rows[0].from.compound;
+            status.replaceChildren(h('span', { lang: 'kn' }, q), ' is made of ', h('strong', { lang: 'kn' }, a), ' and ', h('strong', { lang: 'kn' }, b), '.');
         } else if (kn && rows && rows.length && rows[0].from) {
             status.replaceChildren(h('span', { lang: 'kn' }, q), ' is a form of ', h('strong', { lang: 'kn' }, rows[0].kn), '.');
         } else if (hits.length && hits[0].score < 30 && !(rows && rows.length && (!kn || rows[0].score >= 90))) {

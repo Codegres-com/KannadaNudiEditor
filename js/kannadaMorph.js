@@ -6,6 +6,9 @@
  * right kind ('n' noun-like, 'v' verb). Covers the everyday sandhi at a suffix: ಲೋಪ
  * (ಊರು + ಅಲ್ಲಿ = ಊರಲ್ಲಿ) and ಆಗಮ (ಮನೆ + ಅಲ್ಲಿ = ಮನೆಯಲ್ಲಿ).
  *
+ * split(word) takes a compound apart into the two words it could be made of
+ * (ರಾಜ್ಯೋತ್ಸವ -> ರಾಜ್ಯ + ಉತ್ಸವ), again by the rules alone.
+ *
  * Exposes window.KannadaMorph; also loadable in Node (module.exports).
  */
 (function () {
@@ -213,7 +216,67 @@
         return out;
     }
 
-    const api = { analyse, toSounds, toLetters };
+    // ---- compounds
+    // Vowel sandhi: the joined vowel, what the first word may end in, what the second may begin with.
+    const MERGED = [
+        ['ಆ', 'ಅಆ', 'ಅಆ', 'ಸವರ್ಣದೀರ್ಘ ಸಂಧಿ'], ['ಈ', 'ಇಈ', 'ಇಈ', 'ಸವರ್ಣದೀರ್ಘ ಸಂಧಿ'], ['ಊ', 'ಉಊ', 'ಉಊ', 'ಸವರ್ಣದೀರ್ಘ ಸಂಧಿ'],
+        ['ಏ', 'ಅಆ', 'ಇಈ', 'ಗುಣ ಸಂಧಿ'], ['ಓ', 'ಅಆ', 'ಉಊ', 'ಗುಣ ಸಂಧಿ'], ['ಅರ', 'ಅಆ', 'ಋ', 'ಗುಣ ಸಂಧಿ'],
+        ['ಐ', 'ಅಆ', 'ಏಐ', 'ವೃದ್ಧಿ ಸಂಧಿ'], ['ಔ', 'ಅಆ', 'ಓಔ', 'ವೃದ್ಧಿ ಸಂಧಿ'],
+    ];
+    const SOFT = { ಗ: 'ಕ', ಜ: 'ಚ', ಡ: 'ಟ', ದ: 'ತ', ಬ: 'ಪ' };      // ವಾಕ್ + ಈಶ = ವಾಗೀಶ
+    const SECOND_SOFT = { ಗ: 'ಕ', ದ: 'ತ', ಬ: 'ಪ' };                // ಮಳೆ + ಕಾಲ = ಮಳೆಗಾಲ
+
+    /**
+     * Pairs of words a compound could be made of, in no particular order:
+     * [{ first: 'ರಾಜ್ಯ', second: 'ಉತ್ಸವ', sandhi: 'ಗುಣ ಸಂಧಿ' }, …]; sandhi is '' for words simply joined.
+     */
+    function split(word) {
+        const w = toSounds(word), seen = new Set(), out = [];
+        const add = (first, second, sandhi) => {
+            // In sounds: ಜಲ is 4, ಊರು 3; ಹೂ (2) is the shortest real first word.
+            if (first.length < 2 || second.length < 3 || (first.length === 2 && !'ಆಈಊಏಓ'.includes(last(first)))) return;
+            const c = { first: toLetters(first), second: toLetters(second), sandhi };
+            const key = c.first + '+' + c.second;
+            if (!seen.has(key)) { seen.add(key); out.push(c); }
+        };
+        // A first word ending in a bare consonant is ಜಗತ್ in Sanskrit, ಜಗತ್ತು in Kannada.
+        const addHard = (first, second, sandhi) => {
+            add(first, second, sandhi);
+            add(first + last(first) + 'ಉ', second, sandhi);
+        };
+        for (let i = 1; i < w.length - 1; i++) {
+            const c = w[i], head = w.slice(0, i), tail = w.slice(i), prev = last(head);
+            for (const [joined, ends1, starts2, name] of MERGED) {
+                if (!tail.startsWith(joined)) continue;
+                for (const b of starts2) {
+                    for (const a of ends1) add(head + a, b + tail.slice(joined.length), name);
+                    if (ends1 === 'ಅಆ') add(head + 'ಎ', b + tail.slice(joined.length), name); // Sanskrit ಭಾಷಾ is Kannada ಭಾಷೆ
+                }
+            }
+            if (isVowel(c)) {
+                if (isCons(prev)) for (const v of 'ಉಇಎಅ') add(head + v, tail, 'ಲೋಪ ಸಂಧಿ');            // ಊರು + ಊಟ
+                if (SOFT[prev]) addHard(head.slice(0, -1) + SOFT[prev], tail, 'ಜಶ್ತ್ವ ಸಂಧಿ');
+                const before = head.slice(0, -1), v = last(before);
+                if (prev === 'ಯ' && isCons(v)) for (const x of 'ಇಈ') add(before + x, tail, 'ಯಣ್ ಸಂಧಿ');  // ಅತಿ + ಅಂತ
+                if (prev === 'ವ' && isCons(v)) for (const x of 'ಉಊ') add(before + x, tail, 'ಯಣ್ ಸಂಧಿ');
+                if (prev === 'ಯ' && 'ಆಇಈಎಏಐ'.includes(v)) add(before, tail, 'ಆಗಮ ಸಂಧಿ');               // ಮನೆ + ಊಟ
+                if (prev === 'ವ' && 'ಅಆಉಊಋಓಔ'.includes(v)) add(before, tail, 'ಆಗಮ ಸಂಧಿ');
+                continue;
+            }
+            if (!isCons(c)) continue;
+            if (isVowel(prev) || prev === 'ಂ' || prev === 'ಃ' || isCons(prev)) add(head, tail, '');
+            if (prev === 'ಆ') add(head.slice(0, -1) + 'ಎ', tail, '');                                // ಭಾಷಾ + ಶಾಸ್ತ್ರ
+            if (isVowel(prev) && SECOND_SOFT[c]) add(head, SECOND_SOFT[c] + tail.slice(1), 'ಆದೇಶ ಸಂಧಿ');
+            const stem = head.slice(0, -1);
+            if (SOFT[prev] && 'ಗಘಜಝಡಢದಧಬಭಯರವ'.includes(c)) addHard(stem + SOFT[prev], tail, 'ಜಶ್ತ್ವ ಸಂಧಿ');  // ಸತ್ + ಭಾವ
+            if ((prev === 'ಚ' && 'ಚಛ'.includes(c)) || (prev === 'ಜ' && c === 'ಜ')) addHard(stem + 'ತ', tail, 'ಶ್ಚುತ್ವ ಸಂಧಿ');
+            if (prev === 'ನ' && 'ನಮ'.includes(c)) addHard(stem + 'ತ', tail, 'ಅನುನಾಸಿಕ ಸಂಧಿ');           // ಸತ್ + ಮಾನ
+            if (prev === 'ಙ' && 'ನಮ'.includes(c)) addHard(stem + 'ಕ', tail, 'ಅನುನಾಸಿಕ ಸಂಧಿ');           // ವಾಕ್ + ಮಯ
+        }
+        return out;
+    }
+
+    const api = { analyse, split, toSounds, toLetters };
     if (typeof module !== 'undefined') module.exports = api;
     if (typeof self !== 'undefined') self.KannadaMorph = api; // a page or a worker
 })();
