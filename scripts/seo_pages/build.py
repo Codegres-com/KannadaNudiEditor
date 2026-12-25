@@ -115,10 +115,25 @@ def patch_hand_written(slug: str) -> None:
                     lambda m: m.group(1) + common.footer_items_html() + m.group(2), s, count=1, flags=re.S)
     if n1 != 1 or n2 != 1:
         sys.exit(f"Could not patch nav/footer in {p}")
-    p.write_text(s, encoding="utf-8")
+    write_page(slug, s)
+
+
+CHANGED: set[str] = set()
+
+
+def write_page(slug: str, text: str) -> None:
+    """Write wwwroot/<slug>/index.html, noting whether its content changed (for the sitemap)."""
+    dest = WWW / slug / "index.html"
+    if not dest.exists() or dest.read_text(encoding="utf-8") != text:
+        CHANGED.add(slug)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
 
 
 def write_sitemap(today: str) -> None:
+    # lastmod only moves when the page changed: search engines ignore dates that always change.
+    old = (WWW / "sitemap.xml").read_text(encoding="utf-8") if (WWW / "sitemap.xml").exists() else ""
+    lastmod = dict(re.findall(r"<loc>([^<]+)</loc>\s*<lastmod>([^<]+)</lastmod>", old))
     urls = ([("", "1.0")] + HAND_WRITTEN + [(p["slug"], PRIORITY.get(p["slug"], "0.8")) for p in GENERATED]
             + [(p["slug"], "0.6") for p in LETTER_PAGES])
     seen = set()
@@ -128,7 +143,7 @@ def write_sitemap(today: str) -> None:
             sys.exit(f"Duplicate page slug: {slug}")
         seen.add(slug)
         loc = f"{common.SITE}/{slug + '/' if slug else ''}"
-        rows.append(f"  <url>\n    <loc>{loc}</loc>\n    <lastmod>{today}</lastmod>\n"
+        rows.append(f"  <url>\n    <loc>{loc}</loc>\n    <lastmod>{today if slug in CHANGED else lastmod.get(loc, today)}</lastmod>\n"
                     f"    <priority>{prio}</priority>\n  </url>")
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(rows) + "\n</urlset>\n")
@@ -145,15 +160,11 @@ def main() -> None:
         if page["slug"] not in footer_slugs:
             sys.exit(f"{page['slug']} is missing from common.FOOTER")
         out = common.render(page).replace("__A2U_SAMPLE__", html.escape(ascii_sample))
-        dest = WWW / page["slug"] / "index.html"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(out, encoding="utf-8")
+        write_page(page["slug"], out)
         print(f"Wrote /{page['slug']}/")
 
     for page in LETTER_PAGES:
-        dest = WWW / page["slug"] / "index.html"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(common.render(page), encoding="utf-8")
+        write_page(page["slug"], common.render(page))
     print(f"Wrote {len(LETTER_PAGES)} dictionary A–Z pages.")
 
     for slug, _ in HAND_WRITTEN:

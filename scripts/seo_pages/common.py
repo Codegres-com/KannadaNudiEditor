@@ -278,6 +278,9 @@ def render(page: dict) -> str:
     hero_cta = page.get("hero_cta", '<p><a class="btn" href="/">Start typing in Kannada – it\'s free</a></p>')
     faq = faq_html(page["faqs"]) if page.get("faqs") else ""
 
+    # Target of the word buttons made by pages_dictionary.q_link.
+    word_form = '\n        <form id="dq" action="/dictionary/" method="get"></form>' if 'form="dq"' in page["body"] else ""
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -324,7 +327,7 @@ def render(page: dict) -> str:
             <p class="lead">{page["lead"]}</p>
             {hero_cta}
         </section>
-{page["body"]}
+{page["body"]}{word_form}
 {faq}
         <section class="cta">
             <h2>{esc(page.get("cta_title", "Ready to write in Kannada?"))}</h2>

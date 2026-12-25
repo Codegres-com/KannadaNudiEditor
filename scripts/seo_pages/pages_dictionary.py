@@ -47,10 +47,14 @@ def is_term(s: str) -> bool:
 
 
 def q_link(word: str, label: str | None = None) -> str:
-    # Kannada stays as UTF-8 in the URL (valid HTML; browsers encode it) to keep the pages small.
-    q = re.sub(r"[\s%&#+?\"'<>]", lambda m: "%{:02X}".format(ord(m.group(0))), word)
+    """A control that searches for the word: a button of the #dq form (see common.render).
+
+    Not an <a href="/dictionary/?q=…">: search engines crawl every such link, and each one is a
+    copy of /dictionary/ (same HTML, same canonical), so thousands of words became thousands of
+    "Alternative page with proper canonical tag" URLs in Search Console.
+    """
     lang = ' lang="kn"' if KN.search(word) else ""
-    return f'<a href="/dictionary/?q={q}"{lang}>{esc(label or word)}</a>'
+    return f'<button class="q" form="dq" name="q" value="{esc(word)}"{lang}>{esc(label or word)}</button>'
 
 
 def az_nav(current: str | None = None) -> str:
@@ -150,8 +154,8 @@ CREDITS = f"""<section id="credits" class="dict-credits">
 
 dictionary = {
     "slug": "dictionary",
-    "title": "English to Kannada Dictionary & Thesaurus Online – Meanings, Synonyms, Pronunciation",
-    "description": f"Free English ⇄ Kannada dictionary and thesaurus: {ALAR_ROUND} Kannada words from Alar and {COUNT:,} biology terms. Search in English or Kannada for meanings, pronunciation, synonyms (ಸಮಾನಾರ್ಥಕ ಪದಗಳು) and related words.",
+    "title": "English to Kannada Dictionary & Thesaurus – Meanings, Synonyms",
+    "description": f"Free English–Kannada dictionary and thesaurus with {ALAR_ROUND} words. Search in English or Kannada for meanings, pronunciation and synonyms (ಸಮಾನಾರ್ಥಕ ಪದಗಳು).",
     "crumb": "English Kannada Dictionary",
     "h1": "English ⇄ Kannada Dictionary & Thesaurus",
     "tagline": "ಇಂಗ್ಲಿಷ್ – ಕನ್ನಡ ನಿಘಂಟು ಮತ್ತು ಪದಕೋಶ",
@@ -174,11 +178,12 @@ dictionary = {
                 {az_nav()}
                 <p class="hint">A–Z lists of the {COUNT:,} biology terms. Search above for any of the {ALAR_COUNT:,} general Kannada words.</p>
             </section>
+            __POPULAR_WORDS__
             <section>
                 <h2>How to use the dictionary</h2>
                 <ul class="features">
-                    <li><strong>English → Kannada:</strong> type an English word such as <a href="?q=heart">heart</a>, <a href="?q=bird">bird</a> or <a href="?q=abdomen">abdomen</a>. Each entry shows the Kannada pronunciation (<span lang="kn">♪ ಹಾರ್ಟ್</span>), an English definition and the Kannada meanings.</li>
-                    <li><strong>Kannada → English:</strong> paste or type a Kannada word such as <a href="?q=%E0%B2%B9%E0%B2%95%E0%B3%8D%E0%B2%95%E0%B2%BF" lang="kn">ಹಕ್ಕಿ</a> or <a href="?q=%E0%B2%B9%E0%B3%8A%E0%B2%9F%E0%B3%8D%E0%B2%9F%E0%B3%86" lang="kn">ಹೊಟ್ಟೆ</a> to see every English word it translates.</li>
+                    <li><strong>English → Kannada:</strong> type an English word such as {q_link("heart")}, {q_link("bird")} or {q_link("abdomen")}. Each entry shows the Kannada pronunciation (<span lang="kn">♪ ಹಾರ್ಟ್</span>), an English definition and the Kannada meanings.</li>
+                    <li><strong>Kannada → English:</strong> paste or type a Kannada word such as {q_link("ಹಕ್ಕಿ")} or {q_link("ಹೊಟ್ಟೆ")} to see every English word it translates.</li>
                     <li><strong>Type Kannada without a Kannada keyboard:</strong> press <kbd>F9</kbd> (or the ENG button) and type <code>hakki</code> to get <span lang="kn">ಹಕ್ಕಿ</span> – phonetic or <a href="/kannada-nudi-typing-keyboard-chart/">Nudi keyboard</a> layout.</li>
                     <li><strong>Thesaurus:</strong> next to the results you get Kannada synonyms (<span lang="kn">ಸಮಾನಾರ್ಥಕ ಪದಗಳು</span>), English alternatives and related words that share a Kannada meaning. Click any word to look it up.</li>
                     <li><strong>Spelling mistakes:</strong> if a word is not found, similar words are suggested.</li>
@@ -190,7 +195,8 @@ dictionary = {
             </section>
             {CREDITS}
         </div>
-{related([("/english-to-kannada-typing/", "English to Kannada typing"), ("/kannada-typing/", "Kannada typing online"), ("/kannada-speech-to-text/", "Kannada speech to text"), ("/scan/", "Kannada scanner (OCR)")])}""",
+{related([("/english-to-kannada-dictionary/", "English to Kannada dictionary: common words"), ("/kannada-to-english-dictionary/", "Kannada to English dictionary"), ("/kannada-thesaurus/", "Kannada thesaurus (synonyms)"), ("/kannada-biology-dictionary/", "Biology terms in Kannada"),
+           ("/english-to-kannada-typing/", "English to Kannada typing"), ("/kannada-typing/", "Kannada typing online"), ("/kannada-speech-to-text/", "Kannada speech to text"), ("/scan/", "Kannada scanner (OCR)")])}""",
     "faqs": [
         ("How do I find the Kannada meaning of an English word?", "Type the English word in the search box and press Enter. The entry shows the Kannada meanings, the Kannada pronunciation of the English word and an English definition."),
         ("Can I search with a Kannada word?", "Yes. Paste or type a Kannada word and the dictionary lists every English word it is a meaning of, plus Kannada synonyms. You can type Kannada with the English keyboard: press F9 and type phonetically, for example hakki for ಹಕ್ಕಿ."),

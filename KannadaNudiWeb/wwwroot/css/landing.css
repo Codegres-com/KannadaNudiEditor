@@ -520,6 +520,10 @@ button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .dict-entry { overflow-wrap: anywhere; padding: 1rem 1.1rem; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .dict-entry header { display: flex; align-items: center; gap: 0.35rem; }
 .dict-entry h3 { margin: 0 auto 0 0; font-size: 1.3rem; }
+/* Word buttons (pages_dictionary.q_link): look like the links they replace. */
+button.q { margin: 0; padding: 0; border: 0; background: none; font: inherit; text-align: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; overflow-wrap: break-word; }
+.dict-entry h3 button.q { color: var(--ink); text-decoration: none; }
+.dict-entry h3 button.q:hover { color: var(--brand); text-decoration: underline; }
 .dict-entry h3 a { color: var(--ink); text-decoration: none; }
 .dict-entry h3 a:hover { color: var(--brand); text-decoration: underline; }
 .dict-icon { border: 0; background: none; cursor: pointer; font-size: 1.05rem; padding: 0.2rem 0.35rem; border-radius: 6px; color: var(--muted); }
@@ -530,11 +534,11 @@ button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .dict-pron { margin: 0; color: var(--brand-dark); }
 .dict-def { margin: 0.25rem 0; color: var(--muted); }
 .dict-kn { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0 0; padding: 0; list-style: none; font-size: 1.1rem; }
-.dict-kn li.term a, .chips li a, .chips li span {
+.dict-kn li.term a, .dict-kn li.term button.q, .chips li a, .chips li span {
     display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; text-decoration: none;
     background: #eaf2fb; color: var(--brand-dark); border: 1px solid #d3e3f5;
 }
-.dict-kn li.term a:hover, .chips li a:hover { background: var(--brand); color: #fff; border-color: var(--brand); }
+.dict-kn li.term a:hover, .dict-kn li.term button.q:hover, .chips li a:hover { background: var(--brand); color: #fff; border-color: var(--brand); }
 .dict-kn li.term a.hit { background: var(--brand); color: #fff; }
 .dict-kn li.gloss { flex-basis: 100%; font-size: 1rem; }
 .dict-kn li.gloss::before { content: "• "; color: var(--muted); }

@@ -586,8 +586,9 @@
         return loading;
     }
 
+    // nofollow: every ?q= URL is a copy of /dictionary/ to a search engine, so it should not crawl them.
     const searchLink = (word, label, cls) => h('a', {
-        href: '?q=' + encodeURIComponent(word), class: cls, lang: isKannada(word) ? 'kn' : null,
+        href: '?q=' + encodeURIComponent(word), rel: 'nofollow', class: cls, lang: isKannada(word) ? 'kn' : null,
         onclick: ev => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); go(word); },
     }, label || word);
 

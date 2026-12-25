@@ -20,7 +20,7 @@ from pathlib import Path
 
 from common import esc, related
 from pages_dictionary import (ALAR, ALAR_COUNT, ALAR_ROUND, COUNT, CREDITS, ENTRIES, SEARCH_FORM, SOURCE,
-                              az_nav, is_term, q_link)
+                              az_nav, dictionary, is_term, q_link)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dictionary"))
 from build_alar import norm_phone  # noqa: E402
@@ -156,8 +156,8 @@ english_to_kannada = {
         <section>
             <h2>How to find the Kannada meaning of an English word</h2>
             <ol class="steps">
-                <li>Type the English word in the search box above – for example <a href="/dictionary/?q=happiness">happiness</a> or <a href="/dictionary/?q=heart">heart</a>.</li>
-                <li>Pick a suggestion or press <kbd>Enter</kbd>. Spelling mistakes are corrected automatically (<a href="/dictionary/?q=hapiness">hapiness</a>, <a href="/dictionary/?q=musquito">musquito</a>).</li>
+                <li>Type the English word in the search box above – for example {q_link("happiness")} or {q_link("heart")}.</li>
+                <li>Pick a suggestion or press <kbd>Enter</kbd>. Spelling mistakes are corrected automatically ({q_link("hapiness")}, {q_link("musquito")}).</li>
                 <li>Read the Kannada words in the general dictionary and, for science words, the Kannada terms and definitions in the science dictionary.</li>
                 <li>Open the thesaurus panel for Kannada synonyms and click any Kannada word to see its own English meanings.</li>
             </ol>
@@ -206,7 +206,7 @@ def roman_rows():
     for roman, kn in ROMAN_EXAMPLES:
         if kn not in by_sound(roman):
             sys.exit(f"Dictionary page example is wrong: typing '{roman}' does not find {kn}")
-        rows.append([f'<a href="/dictionary/?q={roman}"><code>{roman}</code></a>', f'<span class="dict-big">{q_link(kn)}</span>'])
+        rows.append([q_link(roman), f'<span class="dict-big">{q_link(kn)}</span>'])
     return rows
 
 
@@ -389,6 +389,31 @@ biology = {
     ],
     "cta_title": "Write in Kannada too",
 }
+
+# ---------------------------------------------------------------------------------- /dictionary/
+# Words shown on the main dictionary page itself (others than COMMON_EN, so that it does not
+# repeat /english-to-kannada-dictionary/). Each pair is checked against Alar.
+POPULAR = [
+    ("happiness", "ಸಂತೋಷ"), ("knowledge", "ತಿಳಿವಳಿಕೆ"), ("truth", "ಸತ್ಯ"), ("peace", "ಶಾಂತಿ"), ("courage", "ಧೈರ್ಯ"),
+    ("health", "ಆರೋಗ್ಯ"), ("food", "ಆಹಾರ"), ("milk", "ಹಾಲು"), ("gold", "ಚಿನ್ನ"), ("rice", "ಅಕ್ಕಿ"),
+    ("forest", "ಕಾಡು"), ("song", "ಹಾಡು"), ("sea", "ಸಮುದ್ರ"), ("wind", "ಗಾಳಿ"), ("star", "ನಕ್ಷತ್ರ"),
+    ("heart", "ಹೃದಯ"), ("dream", "ಕನಸು"), ("teacher", "ಗುರು"), ("money", "ಹಣ"), ("door", "ಬಾಗಿಲು"),
+]
+
+
+def popular_section() -> str:
+    rows = []
+    for en, kn in POPULAR:
+        row, d = checked_alar(kn, en)
+        rows.append([q_link(en), f'<span class="dict-big">{q_link(kn)}</span>', esc(row[1]), esc(short(d))])
+    return f"""<section>
+                <h2>Popular words with their Kannada meanings</h2>
+                {table(["English", "Kannada meaning", "Pronunciation", "Definition"], rows)}
+                <p>More lists: <a href="/english-to-kannada-dictionary/">common English words in Kannada</a>, <a href="/kannada-to-english-dictionary/">Kannada words in English</a>, <a href="/kannada-thesaurus/">Kannada synonyms</a> and <a href="/kannada-biology-dictionary/">biology terms in Kannada</a>.</p>
+            </section>"""
+
+
+dictionary["body"] = dictionary["body"].replace("__POPULAR_WORDS__", popular_section())
 
 PAGES = [english_to_kannada, kannada_to_english, thesaurus, biology]
 for _p in PAGES:  # bodies are built lazily so a failed check names the page
