@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kannada Speech to Text Online Free – Kannada Voice Typing</title>
-    <meta name="description" content="Free online Kannada speech to text: speak in Kannada or English and see it typed instantly. No sign-up, no time limit – audio is processed on your device and never uploaded." />
+    <meta name="description" content="Free online Kannada speech to text: tap the mic, speak in Kannada or English and watch the words appear as you talk. No sign-up. Copy or download the text." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#1b6ec2" />
     <link rel="canonical" href="https://nudiweb.com/kannada-speech-to-text/" />
@@ -12,7 +12,7 @@
     <meta property="og:site_name" content="Kannada Nudi Editor" />
     <meta property="og:url" content="https://nudiweb.com/kannada-speech-to-text/" />
     <meta property="og:title" content="Kannada Speech to Text Online Free – Kannada Voice Typing" />
-    <meta property="og:description" content="Free online Kannada speech to text: speak in Kannada or English and see it typed instantly. No sign-up, no time limit – audio is processed on your device and never uploaded." />
+    <meta property="og:description" content="Free online Kannada speech to text: tap the mic, speak in Kannada or English and watch the words appear as you talk. No sign-up. Copy or download the text." />
     <meta property="og:image" content="https://nudiweb.com/nudi_logo.png" />
     <meta property="og:locale" content="en_IN" />
     <meta name="twitter:card" content="summary" />
@@ -21,6 +21,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/css/fonts.css" />
     <link rel="stylesheet" href="/css/landing.css" />
+    <script src="/js/speech.js?v=1.2" defer></script>
+    <script src="/js/voiceTyping.js?v=1.0" defer></script>
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -30,7 +32,7 @@
       "@id": "https://nudiweb.com/kannada-speech-to-text/",
       "url": "https://nudiweb.com/kannada-speech-to-text/",
       "name": "Kannada Speech to Text Online Free – Kannada Voice Typing",
-      "description": "Free online Kannada speech to text: speak in Kannada or English and see it typed instantly. No sign-up, no time limit – audio is processed on your device and never uploaded.",
+      "description": "Free online Kannada speech to text: tap the mic, speak in Kannada or English and watch the words appear as you talk. No sign-up. Copy or download the text.",
       "inLanguage": "en",
       "isPartOf": {
         "@id": "https://nudiweb.com/#website"
@@ -70,7 +72,7 @@
           "name": "Is there a free online Kannada speech to text tool?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. Open the Kannada Nudi Editor in your browser, pick Kannada next to the speech button and start speaking. It is free with no time limits or sign-up."
+            "text": "Yes, this page is one. Tap the microphone at the top, allow microphone access and speak in Kannada. It is free with no sign-up."
           }
         },
         {
@@ -78,7 +80,7 @@
           "name": "Is my voice recorded or uploaded?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Recognition runs locally in your browser; audio does not leave your device."
+            "text": "Kannada Nudi never receives or stores your voice. By default your browser's own speech service turns it into text, so the audio is sent to the browser's maker (Google in Chrome, for example). Turn on Private mode to recognise speech on your device instead; then audio never leaves it."
           }
         },
         {
@@ -86,15 +88,15 @@
           "name": "Can I dictate in English too?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. Switch the speech language to English to dictate English text."
+            "text": "Yes. Choose English above the microphone. You can switch between Kannada and English while you are speaking."
           }
         },
         {
           "@type": "Question",
-          "name": "Why does it take a moment the first time?",
+          "name": "Why does Private mode take a moment the first time?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The speech model is downloaded once on first use. After that it loads from your browser's cache."
+            "text": "Only Private mode does. Its speech model, about 45 MB, is downloaded on first use; after that it loads from your browser's cache."
           }
         }
       ]
@@ -125,43 +127,76 @@
         <section class="hero">
             <h1>Kannada Speech to Text Online – Free</h1>
             <p class="kn-tagline" lang="kn">ಮಾತನಾಡಿ, ಕನ್ನಡದಲ್ಲಿ ಬರೆಯಿರಿ</p>
-            <p class="lead">Speak and let the editor type for you. Kannada Nudi Editor includes <strong>Kannada and English voice typing</strong>, so you can dictate letters, notes and articles instead of typing them.</p>
-            <p><a class="btn" href="/">Start typing in Kannada – it's free</a></p>
+            <p class="lead">Tap the microphone and speak. Your words are typed as you talk, in <strong>Kannada or English</strong>, just like voice typing on an Android phone.</p>
+        </section>
+
+        <section class="voice" id="voice" aria-label="Kannada voice typing">
+            <div class="voice-langs" role="group" aria-label="Language you will speak">
+                <button type="button" class="mode" data-lang="kn-IN" aria-pressed="true" lang="kn">ಕನ್ನಡ</button>
+                <button type="button" class="mode" data-lang="en-IN" aria-pressed="false">English</button>
+            </div>
+            <button type="button" class="voice-mic" id="voice-mic" aria-pressed="false" aria-label="Start voice typing">
+                <svg viewBox="0 0 24 24" width="56" height="56" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+            </button>
+            <p class="voice-status" id="voice-status" role="status">Tap the microphone and speak</p>
+            <p class="try-note" id="voice-fallback" hidden>Live voice typing is not available for this language in your browser, so Private mode was turned on. Text appears after each pause.</p>
+            <textarea id="voice-text" rows="8" lang="kn" spellcheck="false" aria-label="Your text" placeholder="ಮೈಕ್ ಒತ್ತಿ, ಮಾತನಾಡಿ…"></textarea>
+            <div class="voice-bar">
+                <div class="tool-actions" role="group" aria-label="Edit">
+                    <button type="button" class="btn btn-small btn-outline" data-edit="." aria-label="Full stop">.</button>
+                    <button type="button" class="btn btn-small btn-outline" data-edit="," aria-label="Comma">,</button>
+                    <button type="button" class="btn btn-small btn-outline" data-edit="?" aria-label="Question mark">?</button>
+                    <button type="button" class="btn btn-small btn-outline" data-edit="newline">New line</button>
+                    <button type="button" class="btn btn-small btn-outline" data-edit="backspace">Delete word</button>
+                </div>
+                <div class="tool-actions">
+                    <button type="button" class="btn btn-small" id="voice-copy" disabled>Copy text</button>
+                    <button type="button" class="btn btn-small btn-outline" id="voice-download" disabled>Download .txt</button>
+                    <button type="button" class="btn btn-small btn-outline" id="voice-clear" disabled>Clear</button>
+                </div>
+            </div>
+            <div class="tool-options">
+                <label class="opt"><input type="checkbox" id="voice-device" /> Private mode: recognise speech on this device (45 MB download, slower and less accurate)</label>
+            </div>
+            <p class="try-note">Without Private mode, your browser's speech service turns your voice into text (Google's in Chrome). Kannada Nudi never receives your audio.</p>
+            <noscript><p>Voice typing needs JavaScript. Please turn it on in your browser.</p></noscript>
         </section>
 
         <section>
             <h2>How to use voice typing</h2>
             <ol class="steps">
-                <li>Open the <a href="/">editor</a> in an up-to-date desktop or mobile browser.</li>
-                <li>Pick <strong>Kannada</strong> or <strong>English</strong> next to the speech button.</li>
-                <li>Click <strong>Start Speech</strong> and allow microphone access.</li>
-                <li>Speak naturally. Text appears at the cursor after each pause. Click <strong>Stop Speech</strong> when done.</li>
+                <li>Choose <strong>Kannada</strong> or <strong>English</strong> above the microphone.</li>
+                <li>Tap the <strong>microphone</strong> and allow microphone access when your browser asks.</li>
+                <li>Speak naturally. Words appear at the cursor as you talk, and it keeps listening through short pauses.</li>
+                <li>Tap the microphone again to stop. Correct the text if needed, then <strong>copy</strong> or <strong>download</strong> it.</li>
             </ol>
         </section>
 
         <section>
-            <h2>Runs on your device</h2>
-            <p>Speech recognition uses an on-device Whisper model that runs inside your browser. Your voice is processed locally and is never sent to a server. The model downloads once the first time you use it and is cached for next time.</p>
+            <h2>Live typing or Private mode</h2>
+            <p>Live typing uses the speech service built into your browser. It is fast and needs an internet connection; Chrome and Edge are good choices.</p>
+            <p>Private mode runs a Whisper speech model inside your browser, so your voice never leaves your device. Text appears after each pause, and Kannada is less accurate than with live typing. The model downloads once and is cached for next time. If your browser has no live typing, Private mode is used automatically.</p>
         </section>
 
         <section>
             <h2>Tips for better accuracy</h2>
             <ul class="features">
                 <li>Use a headset or speak close to the microphone in a quiet room.</li>
-                <li>Pause briefly between sentences – each pause sends a segment for recognition.</li>
-                <li>Correct any mistakes with the <a href="/kannada-typing/">Nudi</a> or <a href="/baraha-kannada-typing/">Baraha</a> keyboard without leaving the editor.</li>
+                <li>Speak in full phrases at a normal pace.</li>
+                <li>Use the buttons under the text box for full stops, commas and new lines.</li>
+                <li>Click anywhere in the text to move the cursor; the next words you speak go there.</li>
             </ul>
         </section>
 <section class="faq"><h2>Frequently asked questions</h2>
-<details><summary>Is there a free online Kannada speech to text tool?</summary><p>Yes. Open the <a href="/">Kannada Nudi Editor</a> in your browser, pick Kannada next to the speech button and start speaking. It is free with no time limits or sign-up.</p></details>
-<details><summary>Is my voice recorded or uploaded?</summary><p>No. Recognition runs locally in your browser; audio does not leave your device.</p></details>
-<details><summary>Can I dictate in English too?</summary><p>Yes. Switch the speech language to English to dictate English text.</p></details>
-<details><summary>Why does it take a moment the first time?</summary><p>The speech model is downloaded once on first use. After that it loads from your browser's cache.</p></details>
+<details><summary>Is there a free online Kannada speech to text tool?</summary><p>Yes, this page is one. Tap the microphone at the top, allow microphone access and speak in Kannada. It is free with no sign-up.</p></details>
+<details><summary>Is my voice recorded or uploaded?</summary><p>Kannada Nudi never receives or stores your voice. By default your browser's own speech service turns it into text, so the audio is sent to the browser's maker (Google in Chrome, for example). Turn on Private mode to recognise speech on your device instead; then audio never leaves it.</p></details>
+<details><summary>Can I dictate in English too?</summary><p>Yes. Choose English above the microphone. You can switch between Kannada and English while you are speaking.</p></details>
+<details><summary>Why does Private mode take a moment the first time?</summary><p>Only Private mode does. Its speech model, about 45 MB, is downloaded on first use; after that it loads from your browser's cache.</p></details>
 </section>
         <section class="cta">
-            <h2>Ready to write in Kannada?</h2>
-            <p>The editor runs entirely in your browser – no sign-up, no installation.</p>
-            <a class="btn" href="/">Open Kannada Nudi Editor</a>
+            <h2>Ready to speak in Kannada?</h2>
+            <p>No sign-up, no installation.</p>
+            <a class="btn" href="#voice">Go to the microphone</a>
         </section>
     </main>
 
