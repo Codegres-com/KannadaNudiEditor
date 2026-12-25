@@ -1,5 +1,6 @@
 window.speechInterop = {
     dotNetRef: null,
+    workerUrl: 'js/speech-worker.js?v=1.1', // relative to the editor; pages in sub-folders set their own
     worker: null,
     audioContext: null,
     mediaStream: null,
@@ -51,7 +52,7 @@ window.speechInterop = {
 
         let worker;
         try {
-            worker = new Worker('js/speech-worker.js?v=1.1', { type: 'module' });
+            worker = new Worker(this.workerUrl, { type: 'module' });
         } catch (err) {
             this.loadFailed(err);
             return;

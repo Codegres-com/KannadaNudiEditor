@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "KannadaNudiWeb",
   "resources": {
-    "hash": "sha256-0HyiuT4sIjn/CW4KDrRBKWDkVG9gt5JlkBPSUqvaJnY=",
+    "hash": "sha256-nb8kBU1QS5x3InkrLEAqoJBPbf+MrmIuO+DKro3c0mY=",
     "jsModuleNative": {
       "dotnet.native.js": "sha256-Uc+HxggmSGuU1CkPjbVFhBiqRQ6cUsH1lnQ1keONjkE="
     },
@@ -58,7 +58,7 @@
       "System.Xml.Linq.wasm": "sha256-v0jWWSSBMW2SXFskyto9Tfrp4dyzKN76dpTPMDDfd5s=",
       "System.Xml.XDocument.wasm": "sha256-gLuIrU58Hr5ZaQmVqQpQtxMPJOAMDEIlcAUXOXdMo5A=",
       "System.Private.CoreLib.wasm": "sha256-Ks4U7AHnnoEfDhqgJl7B0tW0vSY14Hogfc85gzvgFds=",
-      "KannadaNudiWeb.wasm": "sha256-yNzFB1x+y6Sn8TxQbLK9aHBOaS0NWwgplX4gCiSIUag="
+      "KannadaNudiWeb.wasm": "sha256-SmSuGm2enm2aTE3Mc/HdRT843rVxq7NrPUtwPZexbCU="
     }
   },
   "cacheBootResources": true,
