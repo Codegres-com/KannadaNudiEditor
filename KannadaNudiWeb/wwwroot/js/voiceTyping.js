@@ -20,7 +20,9 @@
     const langButtons = [...root.querySelectorAll('[data-lang]')];
     const local = window.speechInterop;
     const isAndroid = /Android/i.test(navigator.userAgent);
-    const recogniser = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+    // The desktop (Electron) apps expose the API but have no recogniser behind it: always use the device model.
+    const isDesktopApp = /Electron\//.test(navigator.userAgent);
+    const recogniser = () => isDesktopApp ? undefined : window.SpeechRecognition || window.webkitSpeechRecognition;
 
     let lang = 'kn-IN';
     let wanted = false;        // the visitor wants the microphone on

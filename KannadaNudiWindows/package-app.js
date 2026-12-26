@@ -42,8 +42,10 @@ console.log('  Packaging Kannada Nudi Web into Windows Application ');
 console.log('======================================================');
 
 console.log('\n[1/4] Publishing .NET Blazor WebAssembly project in Release mode...');
+removeDirRecursive(WEB_PUBLISH_DIR); // publish never deletes files that were removed from the web app
 try {
-  const publishCmd = `dotnet publish "${WEB_CSPROJ}" -c Release -o "${WEB_PUBLISH_DIR}"`;
+  // No .br / .gz copies: the local server never serves them, and compressing the models takes minutes.
+  const publishCmd = `dotnet publish "${WEB_CSPROJ}" -c Release -o "${WEB_PUBLISH_DIR}" -p:CompressionEnabled=false`;
   console.log(`> ${publishCmd}`);
   execSync(publishCmd, { stdio: 'inherit', cwd: WEB_DIR });
 } catch (err) {
@@ -94,6 +96,17 @@ const essentialFiles = [
   path.join(WIN_WWWROOT, 'models', 'Xenova', 'whisper-tiny', 'tokenizer.json'),
   path.join(WIN_WWWROOT, 'models', 'Xenova', 'whisper-tiny', 'onnx', 'encoder_model_quantized.onnx'),
   path.join(WIN_WWWROOT, 'models', 'Xenova', 'whisper-tiny', 'onnx', 'decoder_model_merged_quantized.onnx'),
+  path.join(WIN_WWWROOT, 'js', 'voiceTyping.js'),
+  path.join(WIN_WWWROOT, 'js', 'spellCheck.js'),
+  path.join(WIN_WWWROOT, 'js', 'typeSuggest.js'),
+  path.join(WIN_WWWROOT, 'spell', 'kn.txt'),
+  path.join(WIN_WWWROOT, 'dictionary', 'index.html'),
+  path.join(WIN_WWWROOT, 'dictionary', 'alar', 'index.json'),
+  path.join(WIN_WWWROOT, 'scan', 'index.html'),
+  path.join(WIN_WWWROOT, 'kannada-speech-to-text', 'index.html'),
+  path.join(WIN_WWWROOT, 'lib', 'tesseract', 'tesseract.min.js'),
+  path.join(WIN_WWWROOT, 'models', 'tesseract', 'kan.traineddata.gz'),
+  path.join(WIN_WWWROOT, 'models', 'kannada-handwriting', 'model.json'),
   path.join(WIN_WWWROOT, 'fonts', 'SmartNudi1-Regular_0.ttf'),
   path.join(WIN_WWWROOT, 'fonts', 'Poppins-Regular.ttf')
 ];
@@ -109,5 +122,6 @@ for (const file of essentialFiles) {
 if (allPassed) {
   console.log('\n[SUCCESS] Kannada Nudi Web packaged successfully with all offline assets & STT models!');
 } else {
-  console.warn('\n[COMPLETED WITH WARNINGS] Some expected files were not found.');
+  console.error('\nERROR: Some expected files were not found.');
+  process.exit(1);
 }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, screen, session } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, screen, session, shell } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
@@ -74,6 +74,13 @@ function startServer(preferredPort = 47124) {
           return;
         }
 
+        // A missing file must be a real 404: the dictionary and other tools check for it.
+        if (path.extname(relativePath)) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+
         // SPA Fallback: for Blazor client-side routing, serve index.html
         const indexPath = path.join(WWWROOT, 'index.html');
         if (fs.existsSync(indexPath)) {
@@ -120,6 +127,110 @@ const ICON_PATH = fs.existsSync(path.join(__dirname, 'icon.ico'))
   ? path.join(__dirname, 'icon.ico')
   : path.join(__dirname, 'icon.png');
 
+// ---------------------------------------------------------------------------
+// Links: the tools published on nudiweb.com (dictionary, scanner, voice typing, converters, ...)
+// are bundled with the app, so they open in an app window and work offline.
+// ---------------------------------------------------------------------------
+
+// The download page is about getting the latest version, so it always opens on the website.
+const ONLINE_ONLY_PAGES = new Set(['download']);
+
+let toolWindow = null;
+
+function parseUrl(url) {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+}
+
+// Path of a bundled page ("/dictionary/?q=x") for a local or nudiweb.com link, otherwise null.
+function bundledPagePath(url, port) {
+  const target = parseUrl(url);
+  if (!target) return null;
+  const isLocal = target.origin === `http://127.0.0.1:${port}`;
+  const isWebsite = /^https?:$/.test(target.protocol) && /^(www\.)?nudiweb\.com$/.test(target.hostname);
+  if (!isLocal && !isWebsite) return null;
+
+  let relativePath;
+  try {
+    relativePath = decodeURIComponent(target.pathname).replace(/^\/+|\/+$/g, '');
+  } catch {
+    return null;
+  }
+  if (ONLINE_ONLY_PAGES.has(relativePath)) return null;
+
+  const filePath = path.join(WWWROOT, relativePath);
+  if (filePath !== WWWROOT && !filePath.startsWith(WWWROOT + path.sep)) return null;
+  const exists = fs.existsSync(path.extname(relativePath) ? filePath : path.join(filePath, 'index.html'));
+  return exists ? target.pathname + target.search + target.hash : null;
+}
+
+function openExternal(url, port) {
+  let target = parseUrl(url);
+  if (!target) return;
+  if (target.origin === `http://127.0.0.1:${port}`) {
+    target = new URL(target.pathname + target.search + target.hash, 'https://nudiweb.com');
+  }
+  if (['http:', 'https:', 'mailto:'].includes(target.protocol)) shell.openExternal(target.href);
+}
+
+function openToolWindow(pagePath, port) {
+  if (!toolWindow || toolWindow.isDestroyed()) {
+    toolWindow = new BrowserWindow({
+      width: 1200,
+      height: 800,
+      minWidth: 480,
+      minHeight: 480,
+      icon: ICON_PATH,
+      autoHideMenuBar: true,
+      webPreferences: { nodeIntegration: false, contextIsolation: true, webSecurity: true },
+    });
+    handleLinks(toolWindow, port);
+  }
+  toolWindow.loadURL(`http://127.0.0.1:${port}${pagePath}`);
+  if (toolWindow.isMinimized()) toolWindow.restore();
+  toolWindow.show();
+  toolWindow.focus();
+}
+
+function handleLinks(win, port) {
+  const open = (url) => {
+    const pagePath = bundledPagePath(url, port);
+    if (pagePath === null) {
+      openExternal(url, port);
+    } else if (parseUrl(url).pathname === '/') {
+      app.emit('show-editor');
+    } else {
+      openToolWindow(pagePath, port);
+    }
+  };
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // The document converter writes its print preview into a blank window.
+    if (url === '' || url === 'about:blank') {
+      return { action: 'allow', overrideBrowserWindowOptions: { icon: ICON_PATH, autoHideMenuBar: true } };
+    }
+    open(url);
+    return { action: 'deny' };
+  });
+
+  // Same-window links: tools browse freely among bundled pages, but nothing replaces the editor.
+  win.webContents.on('will-navigate', (event) => {
+    const target = parseUrl(event.url);
+    const isLocal = target && target.origin === `http://127.0.0.1:${port}`;
+    const isEditorPage = isLocal && target.pathname === '/';
+    if (win === toolWindow) {
+      if (isLocal && !isEditorPage && bundledPagePath(event.url, port) !== null) return;
+    } else if (isEditorPage) {
+      return;
+    }
+    event.preventDefault();
+    open(event.url);
+  });
+}
+
 function createWindow(port, { show = true } = {}) {
   const win = new BrowserWindow({
     show,
@@ -140,10 +251,7 @@ function createWindow(port, { show = true } = {}) {
 
   win.loadURL(`http://127.0.0.1:${port}/`);
 
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    require('electron').shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  handleLinks(win, port);
 
   return win;
 }
@@ -306,6 +414,7 @@ if (!gotTheLock) {
   }
 
   app.on('second-instance', showEditor);
+  app.on('show-editor', showEditor);
 
   app.on('before-quit', () => {
     isQuitting = true;
@@ -335,19 +444,23 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     try {
-      // Configure microphone and media permissions for offline speech recognition
-      session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-        if (permission === 'media' || permission === 'microphone') {
-          return callback(true);
-        }
-        callback(false);
-      });
-
-      session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
-        return permission === 'media' || permission === 'microphone';
-      });
-
       const port = await startServer(47124);
+
+      // Microphone (voice typing), camera (scanner) and clipboard (copy / paste buttons),
+      // for the bundled pages only.
+      const appOrigin = `http://127.0.0.1:${port}`;
+      const allowedPermissions = new Set(['media', 'microphone', 'clipboard-read', 'clipboard-sanitized-write']);
+      const isAllowed = (permission, url) =>
+        allowedPermissions.has(permission) && parseUrl(url)?.origin === appOrigin;
+
+      session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+        callback(isAllowed(permission, details.requestingUrl));
+      });
+
+      session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+        return isAllowed(permission, requestingOrigin);
+      });
+
       // "--hidden" is passed when launched by "Start with Windows": stay in the tray.
       mainWindow = createWindow(port, { show: !process.argv.includes('--hidden') });
 
@@ -366,6 +479,7 @@ if (!gotTheLock) {
       // The toast window would otherwise keep the app alive after the editor really closes.
       mainWindow.on('closed', () => {
         if (indicatorWindow && !indicatorWindow.isDestroyed()) indicatorWindow.destroy();
+        if (toolWindow && !toolWindow.isDestroyed()) toolWindow.destroy();
       });
 
       // Closing the editor keeps the app in the tray so Global mode (F9) keeps working.

@@ -2,7 +2,7 @@
 
 This directory contains the desktop packaging for **Kannada Nudi Editor** targeting Microsoft Windows (Windows 10, Windows 11, Windows Server 64-bit).
 
-The desktop app packages the .NET 8 Blazor WebAssembly editor with Electron, running a lightweight local HTTP server completely offline with **zero external internet dependencies**.
+The desktop app packages the .NET 8 Blazor WebAssembly editor with Electron, running a lightweight local HTTP server. Everything except online translation works offline.
 
 ---
 
@@ -12,20 +12,21 @@ After building, the following URL-safe artifacts are generated in `dist/`:
 
 | Artifact | Description | Target |
 | :--- | :--- | :--- |
-| `KannadaNudi-Setup-1.0.0.exe` | Windows NSIS Setup installer (Desktop shortcut, Start Menu) | Windows 64-bit Installer |
-| `KannadaNudi-Portable-1.0.0.exe` | Portable single-file standalone executable | Windows 64-bit Portable |
-| `KannadaNudi-1.0.0-win-x64.zip` | Portable zipped folder | Windows 64-bit Portable |
+| `KannadaNudi-Setup-1.1.0.exe` | Windows NSIS Setup installer (Desktop shortcut, Start Menu) | Windows 64-bit Installer |
+| `KannadaNudi-Portable-1.1.0.exe` | Portable single-file standalone executable | Windows 64-bit Portable |
+| `KannadaNudi-1.1.0-win-x64.zip` | Portable zipped folder | Windows 64-bit Portable |
+| `KannadaNudi-1.1.0-Store.appx` | Unsigned package for Microsoft Store upload | Microsoft Store |
 | `win-unpacked/KannadaNudi.exe` | Direct standalone unpacked executable folder | Windows 64-bit Direct Run |
 
 ---
 
 ## 🚀 Running on Windows
 
-### Option 1: Installer (`KannadaNudi-Setup-1.0.0.exe`)
-Double-click `KannadaNudi-Setup-1.0.0.exe` to install Kannada Nudi Editor with desktop and start menu shortcuts.
+### Option 1: Installer (`KannadaNudi-Setup-1.1.0.exe`)
+Double-click `KannadaNudi-Setup-1.1.0.exe` to install Kannada Nudi Editor with desktop and start menu shortcuts.
 
-### Option 2: Portable Executable (`KannadaNudi-Portable-1.0.0.exe`)
-Double-click `KannadaNudi-Portable-1.0.0.exe` to run immediately with no installation required.
+### Option 2: Portable Executable (`KannadaNudi-Portable-1.1.0.exe`)
+Double-click `KannadaNudi-Portable-1.1.0.exe` to run immediately with no installation required.
 
 ### Option 3: Unpacked folder (`win-unpacked/KannadaNudi.exe`)
 Run `dist\win-unpacked\KannadaNudi.exe` directly.
@@ -41,6 +42,20 @@ Press **F9** anywhere (browser, Word, Excel, Notepad, ...) to switch the whole s
 - Closing the editor window keeps the app in the tray so F9 keeps working; use **Quit** in the tray menu to exit. Enable **Start with Windows** in the tray menu to have it always available.
 - Implemented by `GlobalKeyboard/` (a small .NET 8 helper with a low-level keyboard hook), which `npm run package` publishes into `app/global-keyboard/`.
 - Windows does not let a normal app type into windows running as Administrator, so Global mode has no effect there.
+
+---
+
+## 🧰 Bundled tools
+
+Everything published on nudiweb.com ships inside the app. Links to these pages open in an app window, from the local copy, and work offline:
+
+- **Dictionary** (English ⇄ Kannada) and thesaurus
+- **Kannada Scanner** — printed and handwritten Kannada OCR for images and PDFs, including the camera
+- **Speech to Text** — always uses the on-device model, because Electron has no live speech recogniser
+- **Nudi ⇄ Unicode converters** for text and documents
+- **Spell check** and **word suggestions** in the editor toolbar
+
+Only the Download page and links to other sites open in the default browser. Translation in the editor needs an internet connection.
 
 ---
 
