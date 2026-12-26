@@ -5,7 +5,7 @@
  *
  * Underlines are drawn with the CSS Custom Highlight API, which paints over the text without
  * touching the document, so they never reach undo history, copies or saved files. The word
- * list (about 3 MB compressed) is loaded only once the user turns spell check on.
+ * list (about 3 MB compressed) is loaded only once there is Kannada text to check. On unless the user turned it off.
  */
 window.kannadaSpellCheck = (function () {
     'use strict';
@@ -43,9 +43,9 @@ window.kannadaSpellCheck = (function () {
 
     function startWorker() {
         if (worker) return;
-        worker = new Worker('js/spellWorker.js?v=1.4') /* raise with every change to the worker, engine or word list */;
+        worker = new Worker('js/spellWorker.js?v=1.4') /* raise with every change to the worker, engine or word list; for the list, also in suggestWorker.js */;
         worker.onmessage = ({ data }) => {
-            if (data.ready) { ready = true; showState(); check(); }
+            if (data.ready) { ready = true; check(); }
             else if (data.error) fail(data.error);
             else { waiting.get(data.id)?.(data.result); waiting.delete(data.id); }
         };
@@ -108,7 +108,9 @@ window.kannadaSpellCheck = (function () {
 
     async function check() {
         clearTimeout(timer);
-        if (!on || !ready) return;
+        if (!on) return;
+        if (!worker && /[\u0C80-\u0CFF]/.test(quill.root.textContent)) startWorker(); // checks again when ready
+        if (!ready) return;
         const token = ++scan;
         const found = [];
         for (const run of textRuns(quill.root)) {
@@ -223,7 +225,7 @@ window.kannadaSpellCheck = (function () {
     function showState(problem) {
         if (!button) return;
         const label = button.querySelector('.spell-label');
-        label.textContent = !on ? 'Spell check: OFF' : ready ? 'Spell check: ON' : 'Spell check: loading…';
+        label.textContent = on ? 'Spell check: ON' : 'Spell check: OFF';
         button.classList.toggle('btn-warning', on);
         button.classList.toggle('btn-outline-secondary', !on);
         button.setAttribute('aria-pressed', String(on));
@@ -236,7 +238,7 @@ window.kannadaSpellCheck = (function () {
     function setOn(value) {
         on = value && supported;
         store.set(ON_KEY, on ? '1' : '0');
-        if (on) { startWorker(); check(); } else clear();
+        if (on) check(); else clear();
         showState();
     }
 
@@ -263,7 +265,9 @@ window.kannadaSpellCheck = (function () {
         document.addEventListener('scroll', closeMenu, true);
         window.addEventListener('resize', closeMenu);
 
-        if (store.get(ON_KEY) === '1') setOn(true); else showState();
+        on = supported && store.get(ON_KEY) !== '0';
+        showState();
+        check();
     }
 
     return { attach };
