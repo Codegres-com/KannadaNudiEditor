@@ -182,6 +182,19 @@
                         app:cornerRadius="100dp"
                         android:visibility="gone"/>
 
+                    <!-- Opens the Google Play page -->
+                    <Button
+                        android:id="@+id/btnRateApp"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:backgroundTint="#FFCD00"
+                        android:textColor="#191C1E"
+                        android:text="Rate this app"
+                        android:textAllCaps="false"
+                        android:textStyle="bold"
+                        app:cornerRadius="100dp"/>
+
                     <!-- Sources of the suggestion word list (their licences ask for this credit) -->
                     <TextView
                         android:id="@+id/tvWordCredits"

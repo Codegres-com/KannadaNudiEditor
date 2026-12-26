@@ -9,10 +9,15 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.kannadanudi.keyboard.ads.BannerAdController
 import com.kannadanudi.keyboard.review.RatingPrompt
+import com.kannadanudi.keyboard.update.UpdatePrompt
 
 class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListener {
 
@@ -27,10 +32,14 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
     private lateinit var topBarLayout: FrameLayout
     private lateinit var btnMenu: ImageButton
     private var bannerAd: BannerAdController? = null
+    private lateinit var updatePrompt: UpdatePrompt
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Draw edge-to-edge on every Android version, as Android 15+ always does. The bar colours are
+        // set in themes.xml; enableEdgeToEdge() would call the deprecated Window colour setters.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
         // Initialize language manager
@@ -42,6 +51,9 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
         bottomNav = findViewById(R.id.bottom_navigation)
         topBarLayout = findViewById(R.id.top_bar_layout)
         btnMenu = findViewById(R.id.btnMenu)
+
+        applyWindowInsets()
+        updatePrompt = UpdatePrompt(this, bottomNav)
 
         // Banner ad at the top of the screen
         bannerAd = BannerAdController(this, findViewById(R.id.ad_container)).also { it.start() }
@@ -68,8 +80,9 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
             }
             bottomNav.selectedItemId = R.id.navigation_type
 
-            // Count this launch and show the Google Play rating popup when due
-            RatingPrompt.onAppLaunched(this)
+            // Offer an update if Google Play has a newer version. If not, count this launch and
+            // show the Google Play rating popup when due, so that the two never appear together.
+            updatePrompt.check(onNothingToShow = { RatingPrompt.onAppLaunched(this) })
         } else {
             keyboardFragment = supportFragmentManager.findFragmentByTag("KEYBOARD")!!
             typeFragment = supportFragmentManager.findFragmentByTag("TYPE")!!
@@ -116,8 +129,28 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
         updateBarStyles(activeFragment)
     }
 
+    /** Keeps the content clear of the system bars, the display cutout and the on-screen keyboard. */
+    private fun applyWindowInsets() {
+        val adContainer = findViewById<FrameLayout>(R.id.ad_container)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_root)) { root, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+
+            // The keyboard covers the navigation bar, so only one of the two bottom insets applies.
+            root.updatePadding(left = bars.left, right = bars.right, bottom = imeBottom)
+            adContainer.updatePadding(top = bars.top)
+            bottomNav.updatePadding(bottom = if (imeBottom > 0) 0 else bars.bottom)
+
+            // Consumed, so BottomNavigationView doesn't add its own padding on top of this.
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        updatePrompt.onResume()
         bannerAd?.onResume()
     }
 
@@ -127,6 +160,7 @@ class MainActivity : AppCompatActivity(), LanguageManager.OnLanguageChangeListen
     }
 
     override fun onDestroy() {
+        updatePrompt.onDestroy()
         bannerAd?.onDestroy()
         bannerAd = null
         super.onDestroy()

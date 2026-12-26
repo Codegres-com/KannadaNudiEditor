@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
 import androidx.fragment.app.Fragment
+import com.kannadanudi.keyboard.review.RatingPrompt
 
 class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
 
@@ -29,6 +30,7 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
     private lateinit var tvMicTitle: TextView
     private lateinit var tvMicStatus: TextView
     private lateinit var btnGrantMic: Button
+    private lateinit var btnRateApp: Button
     private lateinit var tvWordCredits: TextView
 
     private val requestMicPermission = registerForActivityResult(
@@ -55,6 +57,8 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
         tvMicTitle = view.findViewById(R.id.tvMicTitle)
         tvMicStatus = view.findViewById(R.id.tvMicStatus)
         btnGrantMic = view.findViewById(R.id.btnGrantMic)
+        btnRateApp = view.findViewById(R.id.btnRateApp)
+        btnRateApp.setOnClickListener { RatingPrompt.openStorePage(requireContext()) }
         tvWordCredits = view.findViewById(R.id.tvWordCredits)
         tvWordCredits.movementMethod = LinkMovementMethod.getInstance()
 
@@ -104,6 +108,8 @@ class KeyboardFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
             "Switch Input method here to Kannada Nudi Keyboard"
 
         tvMicTitle.text = if (isKn) "ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ" else "Microphone Permission"
+
+        btnRateApp.text = if (isKn) "★ ಈ ಆ್ಯಪ್\u200Cಗೆ ರೇಟಿಂಗ್ ನೀಡಿ" else "★ Rate this app"
 
         tvWordCredits.text = HtmlCompat.fromHtml(
             (if (isKn) "ಪದಗಳ ಮೂಲ: " else "Suggested words from ") + WORD_CREDITS,

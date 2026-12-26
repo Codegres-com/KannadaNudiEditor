@@ -1,7 +1,10 @@
 package com.kannadanudi.keyboard.review
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import com.google.android.play.core.review.ReviewManagerFactory
 
 /**
@@ -43,6 +46,25 @@ object RatingPrompt {
 
         // Give the user a moment with the app before the popup appears.
         activity.window.decorView.postDelayed({ requestReview(activity) }, PROMPT_DELAY_MS)
+    }
+
+    /**
+     * Opens the app's Google Play page, where the user can rate it at any time. For a "Rate" button:
+     * the in-app popup must not be used there, as it silently does nothing once its quota is used up.
+     */
+    fun openStorePage(context: Context) {
+        val id = context.packageName
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
+        } catch (e: ActivityNotFoundException) {
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id"))
+                )
+            } catch (e: ActivityNotFoundException) {
+                // Neither Google Play nor a browser on this device
+            }
+        }
     }
 
     private fun requestReview(activity: Activity) {

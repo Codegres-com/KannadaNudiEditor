@@ -22,6 +22,11 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
+import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kannadanudi.keyboard.prediction.DictionaryLoader
@@ -103,7 +108,18 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
         val rootView = layoutInflater.inflate(R.layout.keyboard_view, null)
         keyboardView = rootView.findViewById(R.id.keyboard)
         candidatesView = rootView.findViewById(R.id.rv_candidates)
-        
+
+        // On Android 15+ the keyboard window is edge-to-edge too: keep the last row of keys above
+        // the navigation bar. On older versions the system does this and the inset here is 0.
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            v.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
+            insets
+        }
+        rootView.doOnAttach { ViewCompat.requestApplyInsets(it) }
+        // Dark navigation buttons, as the keyboard background is light
+        window.window?.let {
+            WindowCompat.getInsetsController(it, rootView).isAppearanceLightNavigationBars = true
+        }
 
 
         qwertyKeyboard = Keyboard(this, R.xml.qwerty)

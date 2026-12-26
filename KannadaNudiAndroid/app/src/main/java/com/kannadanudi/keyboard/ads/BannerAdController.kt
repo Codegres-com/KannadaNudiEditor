@@ -4,9 +4,6 @@ import android.app.Activity
 import android.os.Build
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -23,13 +20,6 @@ class BannerAdController(private val activity: Activity, private val container: 
     private var adView: AdView? = null
 
     fun start() {
-        // Keep the banner clear of the status bar when the app is drawn edge-to-edge (Android 15+).
-        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
-            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            v.updatePadding(top = top)
-            insets
-        }
-
         if (sdkInitialized.compareAndSet(false, true)) {
             // Initialize on a background thread so app start isn't blocked.
             Thread { MobileAds.initialize(activity.applicationContext) {} }.start()
