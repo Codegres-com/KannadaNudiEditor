@@ -17,6 +17,12 @@ namespace KannadaNudiWeb.Services
     {
         private readonly StringBuilder _buffer = new StringBuilder();
 
+        // Baraha only. A key can replace what the keys before it produced, so the engine has to know
+        // what is on screen: _typed is the text since the last ClearBuffer, and _shown is the end of
+        // it that the keys in _buffer stand for.
+        private readonly StringBuilder _typed = new StringBuilder();
+        private string _shown = "";
+
         public KeyboardLayout CurrentLayout { get; private set; } = KeyboardLayout.Nudi;
 
         // Nudi 6.1 Maps
@@ -155,7 +161,12 @@ namespace KannadaNudiWeb.Services
             }
             else
             {
-                return GetBarahaTransliteration(key);
+                var result = GetBarahaTransliteration(key);
+                _typed.Length -= result.backspaceCount;
+                _typed.Append(result.text);
+                if (_typed.Length > 1000) _typed.Remove(0, 500);
+                _shown = result.text;
+                return result;
             }
         }
 
@@ -319,9 +330,6 @@ namespace KannadaNudiWeb.Services
                             // Found a valid C+V combo!
                             // e.g. "kh" + "aa"
 
-                            string previousOutput = RecalculateOutput(_buffer.ToString());
-                            if (string.IsNullOrEmpty(previousOutput)) previousOutput = "";
-
                             string consChar = _barahaMap[potentialConsonantToken];
                             string baseChar = consChar.TrimEnd('\u0CCD');
                             string matra = _barahaVowelSigns[potentialVowelToken];
@@ -329,7 +337,7 @@ namespace KannadaNudiWeb.Services
                             string replacement = baseChar + matra;
 
                             _buffer.Append(key);
-                            return (replacement, previousOutput.Length);
+                            return (replacement, _shown.Length);
                         }
                     }
                 }
@@ -338,13 +346,13 @@ namespace KannadaNudiWeb.Services
                 // e.g. Buffer="t", Key="h" -> "th" -> "ಥ್".
                 // Previous was "t" -> "ಟ್" (2 chars).
                 // We replace "ಟ್" with "ಥ್".
-                if (_barahaMap.ContainsKey(combinedKey))
+                // Not after Backspace left a bare "ತ": "h" is then a new letter.
+                if (_barahaMap.ContainsKey(combinedKey)
+                    && _barahaMap.TryGetValue(_buffer.ToString(), out var whole) && whole == _shown)
                 {
-                    string previousOutput = RecalculateOutput(_buffer.ToString());
-
                     _buffer.Clear();
                     _buffer.Append(combinedKey);
-                    return (_barahaMap[combinedKey], previousOutput.Length);
+                    return (_barahaMap[combinedKey], _shown.Length);
                 }
             }
 
@@ -362,42 +370,35 @@ namespace KannadaNudiWeb.Services
             return (key, 0);
         }
 
-        // Helper to determine what string a given key buffer would have produced.
-        // This effectively simulates the logic.
-        private string RecalculateOutput(string bufferKeys)
+        // Backspace removes one character from the screen, which is not always what the last key made.
+        // Start again from the text that is left: after a consonant, ಡ್ or ಡ, a vowel key gives ಡಿ.
+        private void BarahaBackspace()
         {
-            if (string.IsNullOrEmpty(bufferKeys)) return "";
+            _buffer.Clear();
+            _shown = "";
+            if (_typed.Length > 0) _typed.Length--;
+            if (_typed.Length == 0) return;
 
-            // Try to match C+V
-            for (int i = bufferKeys.Length - 1; i >= 0; i--)
+            char last = _typed[_typed.Length - 1];
+            string shown = last == '\u0CCD' && _typed.Length > 1 ? _typed.ToString(_typed.Length - 2, 2) : last.ToString();
+            string consonant = shown[0] + "\u0CCD";
+            foreach (var pair in _barahaMap)
             {
-                string c = bufferKeys.Substring(0, i);
-                string v = bufferKeys.Substring(i);
-
-                if (_barahaMap.ContainsKey(c) && IsBarahaConsonant(c) && _barahaVowelSigns.ContainsKey(v))
-                {
-                    string cons = _barahaMap[c];
-                    string baseChar = cons.TrimEnd('\u0CCD');
-                    string matra = _barahaVowelSigns[v];
-                    return baseChar + matra;
-                }
+                if (pair.Value != consonant) continue;
+                _buffer.Append(pair.Key);
+                _shown = shown;
+                return;
             }
-
-            // Try match full key
-            if (_barahaMap.ContainsKey(bufferKeys))
-            {
-                return _barahaMap[bufferKeys];
-            }
-
-            // Fallback (likely shouldn't happen for valid sequences in buffer, but...)
-            // Just return the last key's mapping if possible, or ?
-            // In our logic, the buffer is cleared if not matched.
-            // So if we are here, the buffer *should* be a valid sequence.
-            return "";
         }
 
         public bool HandleBackspace()
         {
+            if (CurrentLayout == KeyboardLayout.Baraha)
+            {
+                BarahaBackspace();
+                return true;
+            }
+
             if (_buffer.Length == 0) return true;
 
             char lastChar = _buffer[_buffer.Length - 1];
@@ -406,13 +407,10 @@ namespace KannadaNudiWeb.Services
 
             _buffer.Length--;
 
-            if (CurrentLayout == KeyboardLayout.Nudi)
+            // Check if the key was 'a' and it was used as a silent Matra
+            if (lastKey == "a" && IsNudiMatraContext(bufferBefore, lastKey))
             {
-                // Check if the key was 'a' and it was used as a silent Matra
-                if (lastKey == "a" && IsNudiMatraContext(bufferBefore, lastKey))
-                {
-                    return false;
-                }
+                return false;
             }
             return true;
         }
@@ -438,6 +436,8 @@ namespace KannadaNudiWeb.Services
         public void ClearBuffer()
         {
             _buffer.Clear();
+            _typed.Clear();
+            _shown = "";
         }
     }
 }

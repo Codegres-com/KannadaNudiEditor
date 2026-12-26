@@ -27,6 +27,41 @@ window.quillInterop = {
         catch (e) { console.error("Spell check could not start", e); }
     },
 
+    // Type suggestions are an extra too.
+    enableTypeSuggest: function () {
+        try { window.kannadaTypeSuggest.attach(this.quill, () => this._send('OnSelectionChanged')); }
+        catch (e) { console.error("Type suggestions could not start", e); }
+    },
+
+    // Call C#, one call at a time in the order they were made. A key may delete text and then insert
+    // text in two steps; a second key running between them would put the letters in the wrong order.
+    _waiting: 0,
+    _lastCall: null, // settles, never fails, when the newest call is done
+    _send: function (method, ...args) {
+        const call = () => this.dotNetRef.invokeMethodAsync(method, ...args);
+        const done = this._waiting ? this._lastCall.then(call) : call();
+        const settled = () => { this._waiting--; };
+        this._waiting++;
+        this._lastCall = done.then(settled, settled);
+        return done;
+    },
+
+    // Send one typed character to C# for transliteration
+    _sendKey: function (char) {
+        let typed = null;
+        try { typed = window.kannadaTypeSuggest.key(char); } // reads the text before it changes
+        catch (e) { console.error("Type suggestions:", e); }
+        const done = this._send('ProcessKannadaKey', char);
+        if (typed) typed(done);
+    },
+
+    _sendBackspace: function () {
+        this._processingBackspace = true;
+        const finished = () => { this._processingBackspace = false; };
+        const done = this._send('ProcessBackspace').then(finished, finished);
+        window.kannadaTypeSuggest?.backspace(done);
+    },
+
     init: function (elementId, dotNetReference) {
         if (!window.Quill) {
             console.error("Quill JS not found");
@@ -137,7 +172,7 @@ window.quillInterop = {
             }
 
             if (source === 'user' && dotNetReference) {
-                dotNetReference.invokeMethodAsync('OnSelectionChanged');
+                window.quillInterop._send('OnSelectionChanged');
             }
         });
 
@@ -185,7 +220,7 @@ window.quillInterop = {
                             this.lastKeyHandledTime = Date.now();
 
                             // Send the character to C# for transliteration
-                            this.dotNetRef.invokeMethodAsync('ProcessKannadaKey', op.insert);
+                            this._sendKey(op.insert);
 
                             // Update state
                             window.quillInterop.lastProcessedKey = op.insert;
@@ -205,15 +240,10 @@ window.quillInterop = {
 
                              if (op.delete > 1) {
                                  // Bulk deletion: Sync state by clearing buffer
-                                 this.dotNetRef.invokeMethodAsync('OnSelectionChanged');
+                                 this._send('OnSelectionChanged');
                              } else {
                                  // Single char deletion: Try to process backspace logic
-                                 window.quillInterop._processingBackspace = true;
-                                 this.dotNetRef.invokeMethodAsync('ProcessBackspace').then(() => {
-                                     window.quillInterop._processingBackspace = false;
-                                 }).catch(() => {
-                                     window.quillInterop._processingBackspace = false;
-                                 });
+                                 this._sendBackspace();
                              }
                              handled = true;
                          }
@@ -346,7 +376,7 @@ window.quillInterop = {
             console.log("Global paste event detected");
             window.quillInterop._isPasting = true;
             if (dotNetReference) {
-                dotNetReference.invokeMethodAsync('OnSelectionChanged'); // clear transliteration buffer
+                window.quillInterop._send('OnSelectionChanged'); // clear transliteration buffer
             }
             setTimeout(() => {
                 window.quillInterop._isPasting = false;
@@ -359,9 +389,14 @@ window.quillInterop = {
                  console.log("Touchstart detected: Syncing selection to clear buffer");
                  // Explicitly notify C# of selection change to reset transliteration buffer
                  // This handles cases where user manually taps to move cursor
-                 dotNetReference.invokeMethodAsync('OnSelectionChanged');
+                 window.quillInterop._send('OnSelectionChanged');
              }
         }, { passive: true });
+
+        // The same for a mouse click, which selection-change ignores soon after a key.
+        editorDiv.addEventListener('mousedown', () => {
+            if (window.isKannadaMode) window.quillInterop._send('OnSelectionChanged');
+        });
 
         // --- COMPOSITION HANDLING ---
         editorDiv.addEventListener('compositionstart', (e) => {
@@ -387,7 +422,7 @@ window.quillInterop = {
                 if (window.quillInterop._isPasting || e.inputType === 'insertFromPaste') {
                     window.quillInterop.lastKeyHandledTime = Date.now();
                     if (dotNetReference) {
-                        dotNetReference.invokeMethodAsync('OnSelectionChanged'); // clear transliteration buffer
+                        window.quillInterop._send('OnSelectionChanged'); // clear transliteration buffer
                     }
                     return;
                 }
@@ -409,7 +444,7 @@ window.quillInterop = {
                     // let the browser insert it natively and skip transliteration entirely.
                     if (e.data && window.quillInterop._isKannadaText(e.data)) {
                         window.quillInterop.lastKeyHandledTime = Date.now();
-                        dotNetReference.invokeMethodAsync('OnSelectionChanged'); // clear transliteration buffer
+                        window.quillInterop._send('OnSelectionChanged'); // clear transliteration buffer
                         return; // do NOT preventDefault — native insertion handles it
                     }
 
@@ -419,7 +454,7 @@ window.quillInterop = {
                     if (e.data) {
                         const chars = Array.from(e.data);
                         chars.forEach(char => {
-                             dotNetReference.invokeMethodAsync('ProcessKannadaKey', char);
+                             window.quillInterop._sendKey(char);
 
                              // Update state for deduplication
                              window.quillInterop.lastProcessedKey = char;
@@ -427,6 +462,11 @@ window.quillInterop = {
                              window.quillInterop.lastProcessedSource = 'beforeinput';
                         });
                     }
+                }
+
+                // A new line from an on-screen keyboard
+                else if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+                    window.quillInterop._send('OnSelectionChanged');
                 }
 
                 // Handle Backspace (deleteContentBackward)
@@ -440,16 +480,11 @@ window.quillInterop = {
                     }
 
                     console.log("beforeinput Backspace intercepted");
-                    window.quillInterop._processingBackspace = true;
                     window.quillInterop.lastKeyHandledTime = Date.now();
                     window.quillInterop.lastProcessedTime = Date.now();
                     window.quillInterop.lastProcessedSource = 'beforeinput';
 
-                    dotNetReference.invokeMethodAsync('ProcessBackspace').then(() => {
-                        window.quillInterop._processingBackspace = false;
-                    }).catch(() => {
-                        window.quillInterop._processingBackspace = false;
-                    });
+                    window.quillInterop._sendBackspace();
                 }
              }
         }, true); // Capture phase
@@ -496,7 +531,7 @@ window.quillInterop = {
                         window.quillInterop.quill.deleteText(range.index, range.length, 'user');
                         window.quillInterop.quill.setSelection(range.index, 0);
                         if (dotNetReference) {
-                            dotNetReference.invokeMethodAsync('OnSelectionChanged');
+                            window.quillInterop._send('OnSelectionChanged');
                         }
                         return;
                     }
@@ -512,17 +547,12 @@ window.quillInterop = {
                         return;
                     }
 
-                    window.quillInterop._processingBackspace = true;
                     window.quillInterop.lastKeyHandledTime = Date.now();
                     window.quillInterop.lastProcessedTime = Date.now();
                     window.quillInterop.lastProcessedSource = 'keydown';
 
                     console.log("Processing Backspace via keydown");
-                    dotNetReference.invokeMethodAsync('ProcessBackspace').then(() => {
-                        window.quillInterop._processingBackspace = false;
-                    }).catch(() => {
-                        window.quillInterop._processingBackspace = false;
-                    });
+                    window.quillInterop._sendBackspace();
 
                     return;
                 }
@@ -531,13 +561,15 @@ window.quillInterop = {
                 if (e.key === 'Delete') {
                     // Let native delete happen, but clear the transliteration buffer
                     if (dotNetReference) {
-                        dotNetReference.invokeMethodAsync('OnSelectionChanged');
+                        window.quillInterop._send('OnSelectionChanged');
                     }
                     return;
                 }
 
-                if (e.ctrlKey || e.altKey || e.metaKey) {
-                    return; // Let default happen for shortcuts
+                // The caret or the text changes in a way C# does not see: the next key starts afresh.
+                if (e.ctrlKey || e.altKey || e.metaKey || /^(Enter|Tab|Arrow|Home|End|Page)/.test(e.key)) {
+                    window.quillInterop._send('OnSelectionChanged');
+                    return; // Let default happen
                 }
             }
         }, true);
@@ -549,11 +581,15 @@ window.quillInterop = {
     },
 
     undo: function() {
-        if (this.quill) this.quill.history.undo();
+        if (!this.quill) return;
+        this.quill.history.undo();
+        this._send('OnSelectionChanged'); // the text before the caret is no longer what was typed
     },
 
     redo: function() {
-        if (this.quill) this.quill.history.redo();
+        if (!this.quill) return;
+        this.quill.history.redo();
+        this._send('OnSelectionChanged');
     },
 
     copyText: async function() {

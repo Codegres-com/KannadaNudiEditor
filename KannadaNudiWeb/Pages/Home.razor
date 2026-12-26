@@ -62,6 +62,8 @@
         </div>
         @* Label and state are set by js/spellCheck.js *@
         <button id="btn-spell" type="button" class="btn btn-outline-secondary ms-2" aria-pressed="false"><span class="bi bi-spellcheck"></span> <span class="spell-label">Spell check: OFF</span></button>
+        @* Label and state are set by js/typeSuggest.js *@
+        <button id="btn-suggest" type="button" class="btn btn-outline-secondary ms-2" aria-pressed="false"><span class="bi bi-list-ol"></span> <span class="suggest-label">Suggestions: OFF</span></button>
     </div>
 
     <div class="toolbar-group">
@@ -389,6 +391,7 @@
             // Updated call to use namespaced function
             await JSRuntime.InvokeVoidAsync("quillInterop.registerKeyInterceptor", objRef);
             await JSRuntime.InvokeVoidAsync("quillInterop.enableSpellCheck");
+            await JSRuntime.InvokeVoidAsync("quillInterop.enableTypeSuggest");
             await JSRuntime.InvokeVoidAsync("quillInterop.setKannadaMode", IsKannadaInput);
 
             // F9 hotkey; returns the Global mode state only inside the Windows / Linux desktop apps

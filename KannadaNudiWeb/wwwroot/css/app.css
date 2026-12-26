@@ -273,3 +273,63 @@ a, .btn-link {
 .spell-menu hr {
     margin: 6px 0;
 }
+
+/* Type suggestions (js/typeSuggest.js) */
+.type-suggest {
+    position: fixed;
+    z-index: 1500;
+    min-width: 200px;
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #ead9b5;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+    font-family: 'SmartNudi1', 'Kannada Sangam MN', 'Nudi Parijatha', 'Tunga', 'Poppins', sans-serif;
+    font-size: 1.15rem;
+    color: #1f2937;
+}
+
+.type-suggest [role=option] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.type-suggest [role=option] span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.type-suggest [role=option]:hover {
+    background: #fdf6e7;
+}
+
+.type-suggest [aria-selected=true] {
+    background: #fbe8c3;
+}
+
+.type-suggest kbd {
+    flex-shrink: 0;
+    min-width: 1.5rem;
+    padding: 2px 0;
+    border-radius: 4px;
+    background: #fdefd3;
+    color: #1f2937;
+    font: 600 0.75rem 'Poppins', sans-serif;
+    text-align: center;
+}
+
+.type-suggest .type-suggest-raw {
+    font-family: 'Poppins', sans-serif;
+    font-size: 1rem;
+    font-style: italic;
+}
+
+@media print {
+    .type-suggest { display: none; }
+}
