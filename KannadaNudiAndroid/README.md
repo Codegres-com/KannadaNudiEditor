@@ -3,7 +3,7 @@
 This is a native Android Keyboard (IME) application generated to support:
 1.  **Transliteration (Phonetic Typing)**: Type in English (e.g., "namaskara") and get Kannada ("ನಮಸ್ಕಾರ").
 2.  **Kannada Script Keyboard (Nudi/Expert)**: Direct key mapping for expert typists.
-3.  **Voice Typing**: Native Android speech-to-text for Kannada.
+3.  **Voice Typing**: Native Android speech-to-text for Kannada. Words appear as you speak.
 4.  **Dictionary**: Offline English ⇄ Kannada dictionary and thesaurus, as on https://nudiweb.com/dictionary/.
 
 ## Project Structure

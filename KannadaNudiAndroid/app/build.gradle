@@ -13,13 +13,13 @@ android {
         applicationId "com.kannadanudi.keyboard"
         minSdk 24
         targetSdk 36
-        versionCode 13
+        versionCode 14
         versionName "1.0"
     }
 
     signingConfigs {
         release {
-            storeFile file('key.jks')
+            storeFile file('key')
             storePassword 'Nudi@123'
             keyPassword 'Nudi@123'
             keyAlias 'key0'
@@ -28,6 +28,7 @@ android {
 
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

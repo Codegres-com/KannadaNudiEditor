@@ -4,13 +4,9 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.LayoutInflater
 import android.view.View
@@ -24,6 +20,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import com.kannadanudi.keyboard.voice.EditTextPhrase
+import com.kannadanudi.keyboard.voice.VoiceTyping
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -61,8 +59,7 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
     private lateinit var waveContainer: ViewGroup
     private lateinit var waveBars: List<View>
 
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var isListening = false
+    private lateinit var voice: VoiceTyping
     private var textToSpeech: TextToSpeech? = null
     private val fragmentScope = MainScope()
     private var waveAnimators = mutableListOf<android.animation.ValueAnimator>()
@@ -169,58 +166,27 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
             }
         }
 
-        // Initialize Speech Recognizer
-        try {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(requireContext())
-            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+        // Voice typing: words are written at the cursor while they are being spoken
+        val spokenText = EditTextPhrase(etSourceArea)
+        voice = VoiceTyping(requireContext(), object : VoiceTyping.Listener {
+            override fun onPhrase(text: String) {
+                spokenText.show(text)
+            }
 
-                override fun onError(error: Int) {
-                    val message = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "No match"
-                        SpeechRecognizer.ERROR_NETWORK -> "Network error"
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permission denied"
-                        else -> "Error: $error"
-                    }
-                    if (error != SpeechRecognizer.ERROR_CLIENT && isListening) {
-                        startVoiceRecognitionInternal()
-                    } else {
-                        isListening = false
-                        activity?.runOnUiThread {
-                            stopMicPulse()
-                            stopWaveAnimation()
-                            resetStatusLabels()
-                        }
-                    }
+            override fun onPhraseEnd(text: String) {
+                spokenText.finish(text)
+            }
+
+            override fun onStopped(problem: VoiceTyping.Problem?) {
+                stopMicPulse()
+                stopWaveAnimation()
+                resetStatusLabels()
+                if (problem != null) {
+                    val message = LanguageManager.getString(problem.english, problem.kannada)
+                    Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
                 }
-
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    if (!matches.isNullOrEmpty()) {
-                        val text = matches[0]
-                        etSourceArea.editableText.insert(etSourceArea.selectionStart, text + " ")
-                    }
-                    if (isListening) {
-                        startVoiceRecognitionInternal()
-                    } else {
-                        activity?.runOnUiThread {
-                            stopMicPulse()
-                            stopWaveAnimation()
-                            resetStatusLabels()
-                        }
-                    }
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        } catch (e: Exception) {
-            speechRecognizer = null
-        }
+            }
+        })
 
         // Action Listeners
         btnMicCircle.setOnClickListener {
@@ -265,7 +231,7 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
     override fun onDestroyView() {
         super.onDestroyView()
         LanguageManager.removeListener(this)
-        speechRecognizer?.destroy()
+        voice.destroy()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         fragmentScope.cancel()
@@ -276,15 +242,13 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
     // dynamic voice deactivation when switching tabs (fragment gets hidden)
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        if (hidden) {
-            if (isListening) {
-                isListening = false
-                speechRecognizer?.stopListening()
-                stopMicPulse()
-                stopWaveAnimation()
-                resetStatusLabels()
-            }
-        }
+        // Tabs are hidden for the first time before their view exists
+        if (hidden && ::voice.isInitialized) voice.stop()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        voice.cancel()
     }
 
     override fun onLanguageChanged(language: String) {
@@ -299,7 +263,7 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
         etSourceArea.hint = if (isKn) "ಇಲ್ಲಿ ಬರೆಯಿರಿ ಅಥವಾ ಮಾತನಾಡಿ..." else "Type or paste here to translate..."
         tvTargetArea.hint = if (isKn) "ಅನುವಾದವು ಇಲ್ಲಿ ಗೋಚರಿಸುತ್ತದೆ..." else "Translation will appear here..."
         
-        if (!isListening) {
+        if (!voice.isListening) {
             resetStatusLabels()
         }
     }
@@ -323,6 +287,7 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
 
         updateLanguageSelectorUI()
         applyLanguage()
+        if (voice.isListening) voice.start(spokenLanguage())
         
         val directionMsg = if (isSourceKannada) {
             if (LanguageManager.isKannada()) "ಕನ್ನಡದಿಂದ ಅನುವಾದ" else "Translating from Kannada"
@@ -374,9 +339,12 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
                 selectedLanguage = languages[which]
                 updateLanguageSelectorUI()
                 applyLanguage()
+                if (voice.isListening) voice.start(spokenLanguage())
             }
             .show()
     }
+
+    private fun spokenLanguage() = if (isSourceKannada) VoiceTyping.KANNADA else selectedLanguage.locale
 
     // Voice recognition toggles
     private fun checkAudioPermissionAndListen() {
@@ -388,17 +356,11 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
     }
 
     private fun startVoiceRecognition() {
-        if (isListening) {
-            isListening = false
-            speechRecognizer?.stopListening()
-            stopMicPulse()
-            stopWaveAnimation()
-            resetStatusLabels()
+        if (voice.isListening) {
+            voice.stop()
             val stoppedMsg = if (LanguageManager.isKannada()) "ಧ್ವನಿ ಗ್ರಹಿಕೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ" else "Stopped Listening"
             Toast.makeText(requireContext(), stoppedMsg, Toast.LENGTH_SHORT).show()
         } else {
-            isListening = true
-            startVoiceRecognitionInternal()
             startMicPulse()
             startWaveAnimation()
             
@@ -411,21 +373,7 @@ class TranslateFragment : Fragment(), LanguageManager.OnLanguageChangeListener {
             
             val startedMsg = if (LanguageManager.isKannada()) "ಆಲಿಸಲಾಗುತ್ತಿದೆ..." else "Listening..."
             Toast.makeText(requireContext(), startedMsg, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun startVoiceRecognitionInternal() {
-        val localeStr = if (isSourceKannada) "kn-IN" else selectedLanguage.locale
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeStr)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-        try {
-            speechRecognizer?.startListening(intent)
-        } catch (e: Exception) {
-            isListening = false
-            Toast.makeText(requireContext(), "Voice typing unavailable", Toast.LENGTH_SHORT).show()
+            voice.start(spokenLanguage())
         }
     }
 

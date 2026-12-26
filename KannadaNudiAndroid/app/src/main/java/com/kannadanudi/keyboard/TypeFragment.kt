@@ -4,15 +4,11 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.inputmethodservice.Keyboard
 import android.inputmethodservice.KeyboardView
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.LayoutInflater
 import android.view.View
@@ -24,6 +20,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import com.kannadanudi.keyboard.voice.EditTextPhrase
+import com.kannadanudi.keyboard.voice.VoiceTyping
 import kotlin.math.max
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -54,8 +52,7 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
 
     private val transliterationEngine = TransliterationEngine()
     
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var isListening = false
+    private lateinit var voice: VoiceTyping
 
     private var textToSpeech: TextToSpeech? = null
     private val fragmentScope = MainScope()
@@ -141,58 +138,29 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
             }
         }
 
-        // Initialize Speech Recognizer
-        try {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(requireContext())
-            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+        // Voice typing: words are written at the cursor while they are being spoken
+        val spokenText = EditTextPhrase(etTypeArea)
+        voice = VoiceTyping(requireContext(), object : VoiceTyping.Listener {
+            override fun onPhrase(text: String) {
+                transliterationEngine.clearBuffer()
+                spokenText.show(text)
+            }
 
-                override fun onError(error: Int) {
-                    val message = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "No match"
-                        SpeechRecognizer.ERROR_NETWORK -> "Network error"
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permission denied"
-                        else -> "Error: $error"
-                    }
-                    if (error != SpeechRecognizer.ERROR_CLIENT && isListening) {
-                        startVoiceRecognitionInternal()
-                    } else {
-                        isListening = false
-                        activity?.runOnUiThread {
-                            stopMicPulse()
-                            stopWaveAnimation()
-                            resetStatusLabels()
-                        }
-                    }
+            override fun onPhraseEnd(text: String) {
+                transliterationEngine.clearBuffer()
+                spokenText.finish(text)
+            }
+
+            override fun onStopped(problem: VoiceTyping.Problem?) {
+                stopMicPulse()
+                stopWaveAnimation()
+                resetStatusLabels()
+                if (problem != null) {
+                    val message = LanguageManager.getString(problem.english, problem.kannada)
+                    Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
                 }
-
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    if (!matches.isNullOrEmpty()) {
-                        val text = matches[0]
-                        etTypeArea.editableText.insert(etTypeArea.selectionStart, text + " ")
-                    }
-                    if (isListening) {
-                        startVoiceRecognitionInternal()
-                    } else {
-                        activity?.runOnUiThread {
-                            stopMicPulse()
-                            stopWaveAnimation()
-                            resetStatusLabels()
-                        }
-                    }
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        } catch (e: Exception) {
-            speechRecognizer = null
-        }
+            }
+        })
 
         // Action Listeners
         btnMicCircle.setOnClickListener {
@@ -218,7 +186,7 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
     override fun onDestroyView() {
         super.onDestroyView()
         LanguageManager.removeListener(this)
-        speechRecognizer?.destroy()
+        voice.destroy()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         fragmentScope.cancel()
@@ -228,15 +196,13 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        if (hidden) {
-            if (isListening) {
-                isListening = false
-                speechRecognizer?.stopListening()
-                stopMicPulse()
-                stopWaveAnimation()
-                resetStatusLabels()
-            }
-        }
+        // Tabs are hidden for the first time before their view exists
+        if (hidden && ::voice.isInitialized) voice.stop()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        voice.cancel()
     }
 
     override fun onLanguageChanged(language: String) {
@@ -250,7 +216,7 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
 
         etTypeArea.hint = if (isKn) "ಏನನ್ನಾದರೂ ಟೈಪ್ ಮಾಡಿ..." else "Type something..."
         
-        if (!isListening) {
+        if (!voice.isListening) {
             resetStatusLabels()
         }
     }
@@ -351,17 +317,11 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
     }
 
     private fun startVoiceRecognition() {
-        if (isListening) {
-            isListening = false
-            speechRecognizer?.stopListening()
-            stopMicPulse()
-            stopWaveAnimation()
-            resetStatusLabels()
+        if (voice.isListening) {
+            voice.stop()
             val stoppedMsg = if (LanguageManager.isKannada()) "ಧ್ವನಿ ಗ್ರಹಿಕೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ" else "Stopped Listening"
             Toast.makeText(requireContext(), stoppedMsg, Toast.LENGTH_SHORT).show()
         } else {
-            isListening = true
-            startVoiceRecognitionInternal()
             startMicPulse()
             startWaveAnimation()
             
@@ -374,20 +334,7 @@ class TypeFragment : Fragment(), LanguageManager.OnLanguageChangeListener, Keybo
             
             val startedMsg = if (LanguageManager.isKannada()) "ಆಲಿಸಲಾಗುತ್ತಿದೆ..." else "Listening..."
             Toast.makeText(requireContext(), startedMsg, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun startVoiceRecognitionInternal() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "kn-IN")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-        try {
-            speechRecognizer?.startListening(intent)
-        } catch (e: Exception) {
-            isListening = false
-            Toast.makeText(requireContext(), "Voice typing unavailable", Toast.LENGTH_SHORT).show()
+            voice.start()
         }
     }
 

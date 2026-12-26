@@ -7,11 +7,8 @@ import android.inputmethodservice.InputMethodService
 import android.inputmethodservice.Keyboard
 import android.inputmethodservice.KeyboardView
 import android.net.Uri
-import android.os.Bundle
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +28,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kannadanudi.keyboard.prediction.DictionaryLoader
 import com.kannadanudi.keyboard.ui.CandidatesAdapter
+import com.kannadanudi.keyboard.voice.ComposingPhrase
+import com.kannadanudi.keyboard.voice.VoiceTyping
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -45,8 +44,11 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
     private lateinit var numberpadKeyboard: Keyboard
     private var isCaps = false
     private val transliterationEngine = TransliterationEngine()
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var isListening = false
+    private lateinit var voice: VoiceTyping
+    private val spokenText = ComposingPhrase(
+        connection = { currentInputConnection },
+        canCompose = { currentInputEditorInfo?.inputType != InputType.TYPE_NULL }
+    )
 
     private lateinit var dictionaryLoader: DictionaryLoader
     private lateinit var candidatesAdapter: CandidatesAdapter
@@ -58,50 +60,25 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
         super.onCreate()
         dictionaryLoader = DictionaryLoader(this)
         dictionaryLoader.loadDictionary()
-        try {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {
-                    // Do nothing, wait for results
-                }
+        LanguageManager.init(this)
+        voice = VoiceTyping(this, object : VoiceTyping.Listener {
+            override fun onPhrase(text: String) {
+                transliterationEngine.clearBuffer()
+                spokenText.show(text)
+            }
 
-                override fun onError(error: Int) {
-                    val message = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "No match"
-                        SpeechRecognizer.ERROR_NETWORK -> "Network error"
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permission denied"
-                        else -> "Error: $error"
-                    }
-                    if (error != SpeechRecognizer.ERROR_CLIENT && isListening) {
-                        startVoiceRecognitionInternal()
-                    } else {
-                        isListening = false
-                        Toast.makeText(this@KannadaIME, message, Toast.LENGTH_SHORT).show()
-                    }
-                }
+            override fun onPhraseEnd(text: String) {
+                transliterationEngine.clearBuffer()
+                spokenText.finish(text)
+            }
 
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    if (!matches.isNullOrEmpty()) {
-                        val text = matches[0]
-                        currentInputConnection.commitText(text + " ", 1)
-                    }
-                    if (isListening) {
-                        startVoiceRecognitionInternal()
-                    }
+            override fun onStopped(problem: VoiceTyping.Problem?) {
+                if (problem != null) {
+                    val message = LanguageManager.getString(problem.english, problem.kannada)
+                    Toast.makeText(this@KannadaIME, message, Toast.LENGTH_LONG).show()
                 }
-
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        } catch (e: Exception) {
-            // Speech recognition not supported or initialization failed
-            speechRecognizer = null
-        }
+            }
+        })
     }
 
     override fun onCreateInputView(): View {
@@ -149,6 +126,7 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        spokenText.keepShown()
         transliterationEngine.clearBuffer()
         // Default to Nudi (Direct)
         transliterationEngine.setLayout(KeyboardLayout.Nudi)
@@ -163,8 +141,23 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
         updateCandidates()
     }
 
+    override fun onFinishInputView(finishingInput: Boolean) {
+        // The keyboard is closing or moving to another field: do not keep recording
+        spokenText.keepShown()
+        voice.cancel()
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        spokenText.onSelection(newSelStart, newSelEnd, candidatesEnd)
+    }
+
     override fun onKey(primaryCode: Int, keyCodes: IntArray?) {
         val inputConnection = currentInputConnection ?: return
+        if (primaryCode !in KEYS_THAT_DO_NOT_TYPE) spokenText.keepShown()
 
         when (primaryCode) {
             Keyboard.KEYCODE_DELETE -> {
@@ -263,6 +256,7 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
 
     private fun pickCandidate(word: String) {
         val inputConnection = currentInputConnection ?: return
+        spokenText.keepShown()
         val textBeforeCursor = inputConnection.getTextBeforeCursor(50, 0)?.toString() ?: ""
         val lastWord = textBeforeCursor.split(Regex("\\s|\\p{Punct}")).lastOrNull() ?: ""
 
@@ -289,28 +283,12 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
     }
 
     private fun startVoiceRecognition() {
-        if (isListening) {
-            isListening = false
-            speechRecognizer?.stopListening()
+        if (voice.isListening) {
+            voice.stop()
             Toast.makeText(this, "Stopped Listening", Toast.LENGTH_SHORT).show()
         } else {
-            isListening = true
-            startVoiceRecognitionInternal()
             Toast.makeText(this, "Listening Continuously...", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun startVoiceRecognitionInternal() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "kn-IN")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-        try {
-            speechRecognizer?.startListening(intent)
-        } catch (e: Exception) {
-            isListening = false
-            Toast.makeText(this, "Voice typing unavailable", Toast.LENGTH_SHORT).show()
+            voice.start()
         }
     }
 
@@ -325,6 +303,11 @@ class KannadaIME : InputMethodService(), KeyboardView.OnKeyboardActionListener {
     override fun onDestroy() {
         super.onDestroy()
         mainScope.cancel()
-        speechRecognizer?.destroy()
+        voice.destroy()
+    }
+
+    private companion object {
+        // Shift, microphone, Nudi, English and number layouts
+        val KEYS_THAT_DO_NOT_TYPE = setOf(Keyboard.KEYCODE_SHIFT, -102, -200, -201, -2)
     }
 }

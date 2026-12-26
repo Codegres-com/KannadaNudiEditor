@@ -7,6 +7,10 @@
 
     <!-- Package visibility for offline speech settings navigation (Android 11+) -->
     <queries>
+        <!-- Voice typing: without this, Android 11+ hides the speech recognisers from the app -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.as" />
         <intent>
